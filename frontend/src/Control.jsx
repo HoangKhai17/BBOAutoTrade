@@ -1,0 +1,130 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Dot, cx, Modal, Toast, Spinner, Empty, fmtDur, fmtTime } from './ui.jsx'
+import { api, useApi, useLogs } from './api.js'
+import { STATE_TXT, STATE_DOT } from './App.jsx'
+
+const lvlCls = l => /\bERROR\b|CRITICAL|Traceback/.test(l) ? 'text-down' : /\bWARNING\b/.test(l) ? 'text-amber-600' : 'text-sub'
+const ACT = { start: 'Khởi động', stop: 'Dừng', 'restart:stop': 'Khởi động lại (dừng)', 'emergency-stop': 'Dừng khẩn cấp', config: 'Lưu cấu hình', report: 'Chạy báo cáo', mode: 'Đổi chế độ', autostart: 'Tự khởi động', login: 'Đăng nhập', login_failed: 'Đăng nhập sai' }
+
+function Logs() {
+  const [paused, setPaused] = useState(false), [filter, setFilter] = useState('')
+  const { lines, connected } = useLogs(paused)
+  const box = useRef(null)
+  useEffect(() => { if (!paused && box.current) box.current.scrollTop = box.current.scrollHeight }, [lines, paused])
+  const shown = filter ? lines.filter(l => l.toLowerCase().includes(filter.toLowerCase())) : lines
+  return (
+    <section className="card overflow-hidden flex flex-col min-h-0 lg:col-span-2">
+      <header className="flex items-center gap-4 px-7 pt-5 pb-3 shrink-0">
+        <h3 className="text-base font-semibold">Nhật ký</h3>
+        <span className="flex items-center gap-2 text-xs text-mute"><Dot c={connected ? (paused ? 'bg-amber-500' : 'bg-up') : 'bg-down'} />{connected ? (paused ? 'tạm dừng cuộn' : 'trực tiếp') : 'mất kết nối'}</span>
+        <input className="inp !w-56 !py-1.5 ml-auto" placeholder="Lọc nhật ký…" value={filter} onChange={e => setFilter(e.target.value)} />
+        <button onClick={() => setPaused(!paused)} className="btn btn-ghost !py-1.5">{paused ? '▶ Tiếp tục' : '❚❚ Tạm dừng'}</button>
+      </header>
+      <div ref={box} className="mx-7 mb-7 bg-bg rounded-xl border border-line px-5 py-4 font-mono text-xs leading-6 flex-1 min-h-[240px] overflow-auto">
+        {shown.length ? shown.map((l, i) => <div key={i} className={cx('whitespace-pre', lvlCls(l))}>{l}</div>) :
+          <div className="text-mute">{lines.length ? 'Không có dòng nào khớp bộ lọc.' : 'Chưa có nhật ký (bot.log trống hoặc chưa tồn tại).'}</div>}
+      </div>
+    </section>
+  )
+}
+
+function Audit() {
+  const q = useApi('audit', '/api/audit', { refetchInterval: 15000 })
+  const items = q.data?.items || []
+  return (
+    <section className="card flex flex-col min-h-0 overflow-hidden">
+      <header className="px-6 pt-5 pb-3 shrink-0"><h3 className="text-base font-semibold">Thao tác gần đây</h3><p className="text-xs text-mute mt-0.5">Giờ UTC+7</p></header>
+      <div className="flex-1 min-h-0 overflow-auto px-3 pb-4">
+        {!items.length ? <Empty title="Chưa có thao tác nào" icon="≡" /> : items.map((a, i) => (
+          <div key={i} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-bg text-sm">
+            <Dot c={a.ok ? 'bg-up' : 'bg-down'} />
+            <span className="text-ink font-medium truncate">{ACT[a.action] || a.action}</span>
+            <span className="ml-auto text-xs text-mute shrink-0">{a.user} · {fmtTime(a.t)}</span>
+          </div>))}
+      </div>
+    </section>
+  )
+}
+
+export default function Control() {
+  const qc = useQueryClient()
+  const { data: s } = useApi('status', '/api/status', { refetchInterval: 10000 })
+  const [confirm, setConfirm] = useState(null), [busy, setBusy] = useState(null), [toast, setToast] = useState(null)
+  const [typed, setTyped] = useState(''), [report, setReport] = useState(null)
+  useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 5000); return () => clearTimeout(t) } }, [toast])
+
+  const run = async (key, path, body) => {
+    setBusy(key); setConfirm(null)
+    try {
+      const r = await api(path, { method: 'POST', body: body || {} })
+      if (key === 'report') setReport(r)
+      else setToast({ msg: r.ok ? DONE[key] : (r.message || 'Thao tác thất bại'), ok: r.ok })
+    } catch (e) {
+      if (e.status === 409) setConfirm('force')
+      else setToast({ msg: e.message, ok: false })
+    } finally {
+      setBusy(null); setTyped('')
+      ;['status', 'audit'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
+    }
+  }
+  const DONE = { start: 'Đã gửi lệnh khởi động bot.', stop: 'Đã dừng bot.', restart: 'Đã khởi động lại bot.', emergency: 'Đã dừng khẩn cấp. Bot bị khoá cho tới khi bạn gỡ khoá.', force: 'Đã gỡ khoá và khởi động bot.' }
+
+  const st = s?.state || 'stopped', up = st === 'running' || st === 'starting' || st === 'stale'
+  const sub = !s ? 'Đang kiểm tra…' : st === 'stopped' ? (s.emergency ? `Bị khoá sau khi dừng khẩn cấp lúc ${fmtTime(s.emergency.t)} (UTC+7)` : s.stopped_by_user ? 'Đã dừng bởi người dùng' : 'Chưa chạy') :
+    [s.uptime_s != null && `Chạy được ${fmtDur(s.uptime_s)}`, s.heartbeat_age_s != null && `heartbeat ${s.heartbeat_age_s} giây trước`, s.bot_pid && `PID ${s.bot_pid}`].filter(Boolean).join(' · ')
+  const B = ({ k, children, primary, disabled, onClick }) => <button disabled={disabled || !!busy} onClick={onClick} className={cx('btn !py-4 text-base disabled:opacity-40 disabled:cursor-not-allowed', primary ? 'btn-primary' : 'btn-ghost')}>{busy === k && <Spinner />}{children}</button>
+
+  return (
+    <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-3 grid-rows-[auto_auto_1fr_auto] lg:grid-rows-[auto_1fr_auto] gap-6">
+      <section className="card p-7 lg:col-span-2">
+        <div className="flex items-center gap-3"><Dot c={STATE_DOT[st]} /><h2 className="text-xl font-semibold">{STATE_TXT[st]}</h2>
+          {s?.config_pending_restart && up && <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-0.5">Cấu hình mới chờ khởi động lại</span>}</div>
+        <p className="text-sm text-mute mt-1.5">{sub}</p>
+        {s?.emergency && <div className="mt-4 rounded-xl bg-downbg border border-down/20 px-4 py-3 text-sm text-down flex items-center justify-between">
+          <span>Bot đang bị khoá do dừng khẩn cấp.</span><button onClick={() => setConfirm('force')} className="btn btn-ghost !py-1.5 !text-down">Gỡ khoá & khởi động</button></div>}
+        <div className="grid grid-cols-3 gap-4 mt-6">
+          <B k="start" disabled={up || !!s?.emergency} onClick={() => run('start', '/api/bot/start')}>▶ Khởi động</B>
+          <B k="stop" disabled={!up} onClick={() => setConfirm('stop')}>■ Dừng</B>
+          <B k="restart" primary disabled={!up} onClick={() => setConfirm('restart')}>⟳ Khởi động lại</B>
+        </div>
+      </section>
+
+      <div className="flex flex-col gap-6">
+        <section className="card p-6 flex-1 flex flex-col justify-between">
+          <div><h3 className="text-base font-semibold">Chế độ giao dịch</h3><p className="text-sm text-mute mt-1">Chỉ giao dịch giả, không dùng tiền thật.</p></div>
+          <div className="mt-4 flex p-1 bg-bg rounded-xl border border-line text-sm font-medium self-start">
+            <span className="px-5 py-2 rounded-lg bg-white shadow-[0_1px_2px_rgba(20,26,46,.12),0_4px_8px_rgba(20,26,46,.08)] text-accent">Paper</span>
+            <span className="px-5 py-2 text-mute flex items-center gap-2 cursor-not-allowed" title="Chế độ live chưa được mở">🔒 Live <span className="text-[11px] font-normal">chưa mở</span></span>
+          </div>
+        </section>
+        <section className="card p-6 flex items-center justify-between gap-4">
+          <div><h3 className="text-base font-semibold">Báo cáo hằng ngày</h3><p className="text-sm text-mute mt-1">Tóm tắt 24 giờ qua của các sổ lệnh.</p></div>
+          <button disabled={!!busy} onClick={() => run('report', '/api/report', { hours: 24 })} className="btn btn-ghost shrink-0 disabled:opacity-50">{busy === 'report' && <Spinner />}Chạy báo cáo</button>
+        </section>
+      </div>
+
+      <div className="lg:col-span-3 grid grid-cols-1 lg:grid-cols-3 gap-6 min-h-0"><Logs /><Audit /></div>
+
+      <section className="lg:col-span-3 rounded-2xl border border-down/30 bg-gradient-to-b from-white to-[#fff5f5] px-7 py-5 flex items-center justify-between gap-8" style={{ boxShadow: '0 1px 2px rgba(20,26,46,.05),0 12px 24px -8px rgba(217,45,58,.18)' }}>
+        <div><h3 className="text-base font-semibold text-down">Vùng nguy hiểm</h3>
+          <p className="text-sm text-sub mt-1">Dừng bot ngay lập tức và khoá, không tự bật lại. Cần xác nhận trước khi thực hiện.</p></div>
+        <button disabled={!!busy} onClick={() => setConfirm('emergency')} className="btn border-down text-down bg-white hover:bg-downbg shrink-0">{busy === 'emergency' && <Spinner />}Dừng khẩn cấp</button>
+      </section>
+
+      <Modal open={confirm === 'stop'} title="Dừng bot?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('stop', '/api/bot/stop')}>Dừng bot</button></>}>
+        Bot sẽ dừng quét và theo dõi vị thế. Vị thế paper đang mở được giữ nguyên trong state.json và tiếp tục khi bot chạy lại.</Modal>
+      <Modal open={confirm === 'restart'} title="Khởi động lại bot?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('restart', '/api/bot/restart')}>Khởi động lại</button></>}>
+        Bot dừng rồi chạy lại ngay, đọc lại config.json. Mất vài giây theo dõi.</Modal>
+      <Modal open={confirm === 'emergency'} title="Dừng khẩn cấp" onClose={() => { setConfirm(null); setTyped('') }} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button disabled={typed !== 'DỪNG'} className="btn bg-down text-white border-down disabled:opacity-40" onClick={() => run('emergency', '/api/bot/emergency-stop')}>Dừng khẩn cấp</button></>}>
+        <p>Bot và supervisor bị dừng ngay, sau đó bị khoá: không tự khởi động lại kể cả khi server khởi động lại.</p>
+        <p className="mt-3">Gõ <b className="text-ink">DỪNG</b> để xác nhận:</p>
+        <input className="inp mt-2" value={typed} onChange={e => setTyped(e.target.value)} autoFocus /></Modal>
+      <Modal open={confirm === 'force'} title="Gỡ khoá dừng khẩn cấp?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('force', '/api/bot/start', { force: true })}>Gỡ khoá & khởi động</button></>}>
+        Bot đã bị dừng khẩn cấp. Chỉ gỡ khoá khi bạn đã kiểm tra nguyên nhân.</Modal>
+      <Modal wide open={!!report} title="Báo cáo 24 giờ" onClose={() => setReport(null)} footer={<button className="btn btn-primary" onClick={() => setReport(null)}>Đóng</button>}>
+        <pre className={cx('bg-bg border border-line rounded-xl p-4 text-xs leading-5 font-mono max-h-[60vh] overflow-auto whitespace-pre-wrap', report?.ok ? 'text-ink' : 'text-down')}>{report?.output || '(không có nội dung)'}</pre></Modal>
+      <Toast toast={toast} />
+    </div>
+  )
+}

@@ -1,0 +1,32 @@
+# secrets / local config
+.env
+
+# bot runtime state (generated)
+bot/state.json
+bot/pending.json
+bot/*.log
+bot/*.log.*
+bot/stdout.log
+bot/*.jsonl
+bot/dashboard.json
+bot/heartbeat.txt
+bot/heartbeat.txt.grace
+bot/deep_cache.json
+bot/faults.log
+bot/config.json
+bot/config_backups/
+bot/bot.pid
+bot/supervisor.pid
+bot/.stopped
+bot/.emergency.json
+bot/_wintest/
+
+# backend runtime
+backend/data/
+
+# node / python
+frontend/node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/

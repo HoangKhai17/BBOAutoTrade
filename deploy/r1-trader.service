@@ -1,0 +1,20 @@
+[Unit]
+Description=R1 Trader backend (FastAPI + web UI, controls the paper bot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__/backend
+ExecStart=__DIR__/backend/run.sh
+Restart=always
+RestartSec=3
+# The bot (supervisor.sh + bot.py) is started by the backend with setsid.
+# KillMode=process: restarting/stopping the backend does NOT kill the bot.
+# Stop the bot from the UI (or bot/stop.sh) when you really want it stopped.
+KillMode=process
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

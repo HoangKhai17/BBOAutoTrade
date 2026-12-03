@@ -1,0 +1,3 @@
+# No pip packages. R1-fast uses the Python standard library only
+# (json, urllib, socket, ssl, threading, queue, ...). The WebSocket client is vendored in wsclient.py.
+# Requires Python 3.8 or newer (3.10+ recommended).
