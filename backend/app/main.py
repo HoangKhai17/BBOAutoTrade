@@ -159,6 +159,18 @@ def bot_emergency(user: str = U):
     return {"ok": ok, "message": msg}
 
 
+@app.post("/api/bot/reset-books")
+def bot_reset_books(user: str = U):
+    ok, msg = control.reset_books(user)
+    return {"ok": ok, "message": msg}
+
+
+@app.post("/api/bot/rebase-books")
+def bot_rebase_books(user: str = U):
+    ok, msg = control.rebase_books(user)
+    return {"ok": ok, "message": msg}
+
+
 class ModeIn(BaseModel):
     mode: str
 

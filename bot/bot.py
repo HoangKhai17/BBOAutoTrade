@@ -254,7 +254,8 @@ def jappend(p, obj):
 
 def new_ledger(size):
     return dict(size=size, trade_cash=CFG["cap"], fee_cash=CFG["fee_reserve"], fee_short=0.0,
-                open=[], closed=[], skipped_no_cash=0)
+                open=[], closed=[], skipped_no_cash=0,
+                start_bank=CFG["bank"], start_cap=CFG["cap"], start_fee=CFG["fee_reserve"])
 
 
 def med_tax(xs):  # identical to build_streams.med_tax

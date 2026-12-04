@@ -5,7 +5,7 @@ import { api, useApi, useLogs } from './api.js'
 import { STATE_TXT, STATE_DOT } from './App.jsx'
 
 const lvlCls = l => /\bERROR\b|CRITICAL|Traceback/.test(l) ? 'text-down' : /\bWARNING\b/.test(l) ? 'text-amber-600' : 'text-sub'
-const ACT = { start: 'Khởi động', stop: 'Dừng', 'restart:stop': 'Khởi động lại (dừng)', 'emergency-stop': 'Dừng khẩn cấp', config: 'Lưu cấu hình', report: 'Chạy báo cáo', mode: 'Đổi chế độ', autostart: 'Tự khởi động', login: 'Đăng nhập', login_failed: 'Đăng nhập sai' }
+const ACT = { start: 'Khởi động', stop: 'Dừng', 'restart:stop': 'Khởi động lại (dừng)', 'emergency-stop': 'Dừng khẩn cấp', config: 'Lưu cấu hình', report: 'Chạy báo cáo', mode: 'Đổi chế độ', autostart: 'Tự khởi động', reset_books: 'Tạo lại sổ', rebase_books: 'Dời vốn sổ', login: 'Đăng nhập', login_failed: 'Đăng nhập sai' }
 
 function Logs() {
   const [paused, setPaused] = useState(false), [filter, setFilter] = useState('')
@@ -50,6 +50,8 @@ function Audit() {
 export default function Control() {
   const qc = useQueryClient()
   const { data: s } = useApi('status', '/api/status', { refetchInterval: 10000 })
+  const { data: cfg } = useApi('config', '/api/config')
+  const bank = cfg?.items?.find(i => i.key === 'bank')?.value
   const [confirm, setConfirm] = useState(null), [busy, setBusy] = useState(null), [toast, setToast] = useState(null)
   const [typed, setTyped] = useState(''), [report, setReport] = useState(null)
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 5000); return () => clearTimeout(t) } }, [toast])
@@ -59,13 +61,13 @@ export default function Control() {
     try {
       const r = await api(path, { method: 'POST', body: body || {} })
       if (key === 'report') setReport(r)
-      else setToast({ msg: r.ok ? DONE[key] : (r.message || 'Thao tác thất bại'), ok: r.ok })
+      else setToast({ msg: r.ok ? (DONE[key] || r.message) : (r.message || 'Thao tác thất bại'), ok: r.ok })
     } catch (e) {
       if (e.status === 409) setConfirm('force')
       else setToast({ msg: e.message, ok: false })
     } finally {
       setBusy(null); setTyped('')
-      ;['status', 'audit'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
+      ;['status', 'audit', 'positions', 'dashboard', 'equity', 'evals', 'config'].forEach(k => qc.invalidateQueries({ queryKey: [k] }))
     }
   }
   const DONE = { start: 'Đã gửi lệnh khởi động bot.', stop: 'Đã dừng bot.', restart: 'Đã khởi động lại bot.', emergency: 'Đã dừng khẩn cấp. Bot bị khoá cho tới khi bạn gỡ khoá.', force: 'Đã gỡ khoá và khởi động bot.' }
@@ -102,6 +104,14 @@ export default function Control() {
           <div><h3 className="text-base font-semibold">Báo cáo hằng ngày</h3><p className="text-sm text-mute mt-1">Tóm tắt 24 giờ qua của các sổ lệnh.</p></div>
           <button disabled={!!busy} onClick={() => run('report', '/api/report', { hours: 24 })} className="btn btn-ghost shrink-0 disabled:opacity-50">{busy === 'report' && <Spinner />}Chạy báo cáo</button>
         </section>
+        <section className="card p-6">
+          <h3 className="text-base font-semibold">Vốn &amp; sổ lệnh</h3>
+          <p className="text-sm text-mute mt-1">Áp vốn đã cấu hình{bank != null ? ` ($${bank})` : ''} vào các sổ hiện có.</p>
+          <div className="grid gap-2.5 mt-4">
+            <button disabled={!!busy} onClick={() => setConfirm('rebase')} className="btn btn-ghost justify-center disabled:opacity-50">{busy === 'rebase' && <Spinner />}Dời vốn sang cấu hình mới</button>
+            <button disabled={!!busy} onClick={() => setConfirm('reset')} className="btn btn-ghost justify-center disabled:opacity-50">{busy === 'reset' && <Spinner />}Tạo lại sổ (bắt đầu lại)</button>
+          </div>
+        </section>
       </div>
 
       <div className="lg:col-span-3 grid grid-cols-1 lg:grid-cols-3 gap-6 min-h-0"><Logs /><Audit /></div>
@@ -122,6 +132,10 @@ export default function Control() {
         <input className="inp mt-2" value={typed} onChange={e => setTyped(e.target.value)} autoFocus /></Modal>
       <Modal open={confirm === 'force'} title="Gỡ khoá dừng khẩn cấp?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('force', '/api/bot/start', { force: true })}>Gỡ khoá & khởi động</button></>}>
         Bot đã bị dừng khẩn cấp. Chỉ gỡ khoá khi bạn đã kiểm tra nguyên nhân.</Modal>
+      <Modal open={confirm === 'rebase'} title="Dời vốn sang cấu hình mới?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('rebase', '/api/bot/rebase-books')}>Dời vốn</button></>}>
+        Giữ nguyên toàn bộ lệnh (đã đóng &amp; đang mở), chỉ nạp thêm phần chênh vốn vào mỗi sổ cho khớp vốn đã cấu hình{bank != null ? ` ($${bank})` : ''}. Bot sẽ dừng rồi chạy lại trong vài giây.</Modal>
+      <Modal open={confirm === 'reset'} title="Tạo lại sổ?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('reset', '/api/bot/reset-books')}>Tạo lại sổ</button></>}>
+        Sổ hiện tại (lệnh đã đóng, đường equity) sẽ được <b className="text-ink">sao lưu</b> rồi tạo sổ mới từ vốn đã cấu hình{bank != null ? ` ($${bank})` : ''}. Lịch sử cũ lưu ở các file <span className="font-mono text-xs">.bak</span> trong thư mục bot.</Modal>
       <Modal wide open={!!report} title="Báo cáo 24 giờ" onClose={() => setReport(null)} footer={<button className="btn btn-primary" onClick={() => setReport(null)}>Đóng</button>}>
         <pre className={cx('bg-bg border border-line rounded-xl p-4 text-xs leading-5 font-mono max-h-[60vh] overflow-auto whitespace-pre-wrap', report?.ok ? 'text-ink' : 'text-down')}>{report?.output || '(không có nội dung)'}</pre></Modal>
       <Toast toast={toast} />

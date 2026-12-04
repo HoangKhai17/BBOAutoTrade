@@ -3,7 +3,7 @@
 Linux: through the bot's own start.sh / stop.sh (supervisor keep-alive; they only touch PIDs recorded in this folder).
 Windows: launch bot.py directly as a detached child process (no supervisor); stop/kill the recorded PID with taskkill.
 """
-import json, os, signal, subprocess, sys, time
+import json, os, shutil, signal, subprocess, sys, time
 
 from . import settings, botfiles
 
@@ -142,6 +142,93 @@ def report(user, hours=24.0, offline=False):
         out, ok = "Hết thời gian chờ (90 s).", False
     audit(user, "report", ok, f"hours={hours} offline={offline}")
     return ok, out
+
+
+# ---------------- ledger (sổ lệnh) management ----------------
+def _raw_stop():
+    """Stop the bot without writing the .stopped marker (so the following start is not blocked)."""
+    _win_stop() if IS_WIN else _run("stop.sh")
+    t0 = time.time()
+    while time.time() - t0 < 8:
+        if botfiles.bot_pid() is None:
+            break
+        time.sleep(0.3)
+    return botfiles.bot_pid() is None
+
+
+def _raw_start():
+    (B / ".stopped").unlink(missing_ok=True)
+    return (_win_start() if IS_WIN else _run("start.sh"))
+
+
+def _archive(name):
+    """Move bot/<name> to bot/<name>.bak-<ts> if present. Returns the backup's name or None."""
+    src = B / name
+    if not src.exists():
+        return None
+    dst = B / f"{name}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+    src.replace(dst)
+    return dst.name
+
+
+def reset_books(user):
+    """Archive the current books (state/equity/evals) and restart the bot so it creates fresh books
+    from the configured bank/cap/fee_reserve/sizes."""
+    if (B / ".emergency.json").exists():
+        return False, "Bot đang bị khoá (dừng khẩn cấp). Hãy gỡ khoá trước khi tạo lại sổ."
+    if not _raw_stop():
+        return False, "Không dừng được bot để tạo lại sổ; thử lại sau."
+    archived = [a for a in (_archive("state.json"), _archive("equity.jsonl"), _archive("evals.jsonl")) if a]
+    rc, out = _raw_start()
+    ok = rc == 0
+    from .schema import current_values
+    cv = current_values()
+    audit(user, "reset_books", ok, dict(archived=archived, bank=cv.get("bank"), sizes=cv.get("sizes")))
+    if not ok:
+        return False, out
+    return True, f"Đã tạo lại sổ mới với vốn {cv.get('bank')}$ (sizes {cv.get('sizes')}). Sao lưu sổ cũ: {', '.join(archived) or 'không có'}."
+
+
+def rebase_books(user):
+    """Keep every trade but shift each book's capital to the configured bank: add (new_cap − start_cap) to
+    trade_cash and (new_fee_reserve − start_fee) to fee_cash. Books created before this feature fall back to the
+    code defaults (bank 150 / cap 140 / fee 10)."""
+    if (B / ".emergency.json").exists():
+        return False, "Bot đang bị khoá (dừng khẩn cấp). Hãy gỡ khoá trước khi dời vốn."
+    if not (B / "state.json").exists():
+        return False, "Chưa có sổ nào (state.json) để dời vốn. Hãy tạo lại sổ trước."
+    from .schema import current_values, defaults
+    cv, dfl = current_values(), defaults()
+    new_bank, new_cap, new_fee = float(cv["bank"]), float(cv["cap"]), float(cv["fee_reserve"])
+    def_cap, def_fee = float(dfl["cap"]), float(dfl["fee_reserve"])
+    if not _raw_stop():
+        return False, "Không dừng được bot để dời vốn; thử lại sau."
+    try:
+        st = json.loads((B / "state.json").read_text())
+    except (OSError, json.JSONDecodeError) as e:
+        _raw_start()
+        return False, f"Không đọc được state.json: {e}"
+    if not st.get("ledgers"):
+        _raw_start()
+        return False, "state.json không có sổ nào."
+    shutil.copy2(B / "state.json", B / f"state.json.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+    books = {}
+    for key, L in st["ledgers"].items():
+        old_cap = float(L.get("start_cap", def_cap))
+        old_fee = float(L.get("start_fee", def_fee))
+        L["trade_cash"] = round(float(L.get("trade_cash", 0)) + (new_cap - old_cap), 6)
+        L["fee_cash"] = round(float(L.get("fee_cash", 0)) + (new_fee - old_fee), 6)
+        L["start_cap"], L["start_fee"], L["start_bank"] = new_cap, new_fee, new_bank
+        books[key] = round(L["trade_cash"] + L["fee_cash"], 2)
+    tmp = B / "state.json.tmp"
+    tmp.write_text(json.dumps(st))
+    tmp.replace(B / "state.json")
+    rc, out = _raw_start()
+    ok = rc == 0
+    audit(user, "rebase_books", ok, dict(bank=new_bank, cap=new_cap, fee_reserve=new_fee, books=books))
+    if not ok:
+        return False, out
+    return True, f"Đã dời vốn các sổ sang {new_bank:g}$ (giữ nguyên lệnh). Tiền mặt mỗi sổ: {books}."
 
 
 def autostart():
