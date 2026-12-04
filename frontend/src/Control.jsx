@@ -90,6 +90,16 @@ export default function Control() {
           <B k="stop" disabled={!up} onClick={() => setConfirm('stop')}>■ Dừng</B>
           <B k="restart" primary disabled={!up} onClick={() => setConfirm('restart')}>⟳ Khởi động lại</B>
         </div>
+        <div className="mt-6 pt-6 border-t border-line/70">
+          <div className="flex items-baseline justify-between flex-wrap gap-x-3 gap-y-1">
+            <h3 className="text-base font-semibold">Vốn &amp; sổ lệnh</h3>
+            <span className="text-xs text-mute">Áp vốn đã cấu hình{bank != null ? ` ($${bank})` : ''} vào các sổ hiện có</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+            <B k="rebase" onClick={() => setConfirm('rebase')}>Dời vốn sang cấu hình mới</B>
+            <B k="reset" onClick={() => setConfirm('reset')}>Tạo lại sổ (bắt đầu lại)</B>
+          </div>
+        </div>
       </section>
 
       <div className="flex flex-col gap-6">
@@ -103,14 +113,6 @@ export default function Control() {
         <section className="card p-6 flex items-center justify-between gap-4">
           <div><h3 className="text-base font-semibold">Báo cáo hằng ngày</h3><p className="text-sm text-mute mt-1">Tóm tắt 24 giờ qua của các sổ lệnh.</p></div>
           <button disabled={!!busy} onClick={() => run('report', '/api/report', { hours: 24 })} className="btn btn-ghost shrink-0 disabled:opacity-50">{busy === 'report' && <Spinner />}Chạy báo cáo</button>
-        </section>
-        <section className="card p-6">
-          <h3 className="text-base font-semibold">Vốn &amp; sổ lệnh</h3>
-          <p className="text-sm text-mute mt-1">Áp vốn đã cấu hình{bank != null ? ` ($${bank})` : ''} vào các sổ hiện có.</p>
-          <div className="grid gap-2.5 mt-4">
-            <button disabled={!!busy} onClick={() => setConfirm('rebase')} className="btn btn-ghost justify-center disabled:opacity-50">{busy === 'rebase' && <Spinner />}Dời vốn sang cấu hình mới</button>
-            <button disabled={!!busy} onClick={() => setConfirm('reset')} className="btn btn-ghost justify-center disabled:opacity-50">{busy === 'reset' && <Spinner />}Tạo lại sổ (bắt đầu lại)</button>
-          </div>
         </section>
       </div>
 
