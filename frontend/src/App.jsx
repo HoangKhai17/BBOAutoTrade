@@ -89,7 +89,7 @@ export default function App() {
       <div className="flex-1 min-w-0 h-full flex flex-col">
         <div className="toolbar">
           <button onClick={() => setNavOpen(true)} aria-label="Menu" className="md:hidden w-9 h-9 -ml-1 mr-1 rounded-lg grid place-items-center text-ink hover:bg-bg shrink-0 text-lg">☰</button>
-          <div className="min-w-0"><h1 className="text-base md:text-lg font-semibold leading-tight truncate">{cur.title}</h1><p className="text-xs text-mute truncate">{cur.sub}</p></div>
+          <div className="min-w-0 flex-1"><h1 className="text-base md:text-lg font-semibold leading-tight truncate">{cur.title}</h1><p className="text-xs text-mute truncate">{cur.sub}</p></div>
           <div className="ml-auto flex items-center gap-2 md:gap-4">
             {!live && <span className="hidden md:inline-block text-[11px] text-amber-600 border border-amber-200 bg-amber-50 rounded-full px-2 py-0.5">Mất kết nối realtime, đang thử lại…</span>}
             <StatusButton />
