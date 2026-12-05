@@ -43,8 +43,8 @@ function DataTable({ columns, rows, pageSize = 12, empty }) {
   const slice = filtered.slice(p * pageSize, p * pageSize + pageSize)
   const setF = (k, v) => { setFilters(f => ({ ...f, [k]: v })); setPage(0) }
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="flex-1 min-h-0 overflow-auto">
+    <div className="flex flex-col md:h-full md:min-h-0">
+      <div className="overflow-x-auto md:flex-1 md:min-h-0 md:overflow-auto">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 z-10">
             <tr className="bg-[#f3f5fb]">
@@ -181,9 +181,9 @@ function Pending() {
     { key: 'left', header: 'Còn lại tới mốc 24h', align: 'right', filter: false, render: r => { const left = Math.round(r.birthday_ts - now); return <span className={cx('font-semibold', left < 0 ? 'text-mute' : left < 300 ? 'text-accent' : 'text-ink')}>{left < 0 ? `đã qua ${cd(-left)}` : cd(left)}</span> } },
   ]
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col md:h-full md:min-h-0">
       <div className="px-6 py-2.5 text-xs text-mute border-b border-line shrink-0">Đang chờ {c.wait} cặp · chờ swap đầu {c.await_swap} · armed {c.armed} · tới mốc trong 1 giờ: <b className="text-ink">{c.next_1h}</b>.</div>
-      <div className="flex-1 min-h-0"><DataTable columns={columns} rows={items} pageSize={12} /></div>
+      <div className="md:flex-1 md:min-h-0"><DataTable columns={columns} rows={items} pageSize={12} /></div>
     </div>
   )
 }
@@ -215,7 +215,7 @@ export default function Dashboard({ tab0 = 'open' }) {
   const tabs = [{ id: 'open', label: 'Vị thế đang mở', count: pos.data?.open.length }, { id: 'closed', label: 'Lệnh đã đóng', count: ev.data?.closed.length },
     { id: 'pending', label: 'Chờ mốc 24h', count: pend.data ? pend.data.counts.wait + pend.data.counts.await_swap : undefined }, { id: 'mempool', label: 'Mempool' }]
   return (
-    <div className="h-full min-h-0 flex flex-col gap-5">
+    <div className="md:h-full md:min-h-0 flex flex-col gap-5">
       <div className="grid grid-cols-1 xl:grid-cols-dash gap-5 shrink-0 xl:h-dash">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4 min-h-0">
           {pos.isLoading ? <><div className="kpi"><Loading /></div><div className="kpi"><Loading /></div></> :
@@ -224,9 +224,9 @@ export default function Dashboard({ tab0 = 'open' }) {
         </div>
         <EquityCard bank={bank} />
       </div>
-      <section className="card overflow-hidden flex-1 min-h-[300px] flex flex-col">
+      <section className="card overflow-hidden flex flex-col min-h-[300px] md:flex-1">
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
-        <div className="flex-1 min-h-0 flex flex-col">
+        <div className="md:flex-1 md:min-h-0 flex flex-col">
           {tab === 'open' && (pos.isLoading ? <Loading /> : pos.error ? <ErrorBox error={pos.error} onRetry={pos.refetch} /> : <Positions open={pos.data.open} />)}
           {tab === 'closed' && <Closed />}{tab === 'pending' && <Pending />}{tab === 'mempool' && <Mempool />}
         </div>

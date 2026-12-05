@@ -75,17 +75,17 @@ export default function Control() {
   const st = s?.state || 'stopped', up = st === 'running' || st === 'starting' || st === 'stale'
   const sub = !s ? 'Đang kiểm tra…' : st === 'stopped' ? (s.emergency ? `Bị khoá sau khi dừng khẩn cấp lúc ${fmtTime(s.emergency.t)} (UTC+7)` : s.stopped_by_user ? 'Đã dừng bởi người dùng' : 'Chưa chạy') :
     [s.uptime_s != null && `Chạy được ${fmtDur(s.uptime_s)}`, s.heartbeat_age_s != null && `heartbeat ${s.heartbeat_age_s} giây trước`, s.bot_pid && `PID ${s.bot_pid}`].filter(Boolean).join(' · ')
-  const B = ({ k, children, primary, disabled, onClick }) => <button disabled={disabled || !!busy} onClick={onClick} className={cx('btn !py-4 text-base disabled:opacity-40 disabled:cursor-not-allowed', primary ? 'btn-primary' : 'btn-ghost')}>{busy === k && <Spinner />}{children}</button>
+  const B = ({ k, children, primary, disabled, onClick }) => <button disabled={disabled || !!busy} onClick={onClick} className={cx('btn !py-3.5 md:!py-4 text-sm md:text-base disabled:opacity-40 disabled:cursor-not-allowed', primary ? 'btn-primary' : 'btn-ghost')}>{busy === k && <Spinner />}{children}</button>
 
   return (
-    <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-3 grid-rows-ctl lg:grid-rows-ctl-lg gap-6">
-      <section className="card p-7 lg:col-span-2">
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-3 lg:grid-rows-ctl-lg lg:h-full lg:min-h-0">
+      <section className="card p-5 md:p-7 lg:col-span-2">
         <div className="flex items-center gap-3"><Dot c={STATE_DOT[st]} /><h2 className="text-xl font-semibold">{STATE_TXT[st]}</h2>
           {s?.config_pending_restart && up && <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-0.5">Cấu hình mới chờ khởi động lại</span>}</div>
         <p className="text-sm text-mute mt-1.5">{sub}</p>
         {s?.emergency && <div className="mt-4 rounded-xl bg-downbg border border-down/20 px-4 py-3 text-sm text-down flex items-center justify-between">
           <span>Bot đang bị khoá do dừng khẩn cấp.</span><button onClick={() => setConfirm('force')} className="btn btn-ghost !py-1.5 !text-down">Gỡ khoá & khởi động</button></div>}
-        <div className="grid grid-cols-3 gap-4 mt-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4 mt-6">
           <B k="start" disabled={up || !!s?.emergency} onClick={() => run('start', '/api/bot/start')}>▶ Khởi động</B>
           <B k="stop" disabled={!up} onClick={() => setConfirm('stop')}>■ Dừng</B>
           <B k="restart" primary disabled={!up} onClick={() => setConfirm('restart')}>⟳ Khởi động lại</B>

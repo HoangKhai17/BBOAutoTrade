@@ -20,10 +20,10 @@ export function Tip({ children }) {
 }
 export function Tabs({ tabs, value, onChange }) {
   return (
-    <div className="flex items-center gap-1 px-4 py-3 border-b border-line bg-white">
-      <div className="inline-flex p-1 rounded-xl bg-bg" style={{ boxShadow: 'inset 0 1px 2px rgba(20,26,46,.08)' }}>
+    <div className="flex items-center gap-1 px-3 md:px-4 py-3 border-b border-line bg-white overflow-x-auto">
+      <div className="inline-flex p-1 rounded-xl bg-bg shrink-0" style={{ boxShadow: 'inset 0 1px 2px rgba(20,26,46,.08)' }}>
         {tabs.map(t => (
-          <button key={t.id} onClick={() => onChange(t.id)} className={cx('px-4 py-1.5 text-sm font-medium rounded-lg transition', value === t.id ? 'bg-white text-accent shadow-[0_1px_2px_rgba(20,26,46,.12),0_4px_8px_rgba(20,26,46,.08)]' : 'text-mute hover:text-ink')}>
+          <button key={t.id} onClick={() => onChange(t.id)} className={cx('px-3 md:px-4 py-1.5 text-sm font-medium rounded-lg transition whitespace-nowrap', value === t.id ? 'bg-white text-accent shadow-[0_1px_2px_rgba(20,26,46,.12),0_4px_8px_rgba(20,26,46,.08)]' : 'text-mute hover:text-ink')}>
             {t.label}{t.count != null && <span className={cx('ml-2 text-xs', value === t.id ? 'text-accent/70' : 'text-mute')}>{t.count}</span>}
           </button>
         ))}

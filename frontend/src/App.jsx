@@ -41,7 +41,7 @@ function StatusButton() {
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} className="btn btn-ghost !py-2 !rounded-full">
-        <Dot c={s.state === 'running' && s.healthy === false ? 'bg-amber-500' : STATE_DOT[s.state]} />{STATE_TXT[s.state]}{conn}<span className="text-mute text-xs">▾</span>
+        <Dot c={s.state === 'running' && s.healthy === false ? 'bg-amber-500' : STATE_DOT[s.state]} />{STATE_TXT[s.state]}<span className="hidden sm:inline">{conn}</span><span className="text-mute text-xs">▾</span>
       </button>
       {open && <StatusPopover s={s} />}
     </div>
