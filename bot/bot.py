@@ -244,7 +244,13 @@ def jsave(p, obj):
     tmp = p + ".tmp"
     with open(tmp, "w") as f:
         json.dump(obj, f, default=float)
-    os.replace(tmp, p)
+    for _ in range(20):   # Windows: a concurrent reader (the backend) can briefly block the atomic replace
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    os.replace(tmp, p)    # last attempt; raise if still locked
 
 
 def jappend(p, obj):
