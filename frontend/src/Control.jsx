@@ -15,13 +15,15 @@ function Logs() {
   const shown = filter ? lines.filter(l => l.toLowerCase().includes(filter.toLowerCase())) : lines
   return (
     <section className="card overflow-hidden flex flex-col min-h-0 lg:col-span-2">
-      <header className="flex items-center gap-4 px-7 pt-5 pb-3 shrink-0">
+      <header className="flex flex-wrap items-center gap-2 md:gap-4 px-4 md:px-7 pt-4 md:pt-5 pb-3 shrink-0">
         <h3 className="text-base font-semibold">Nhật ký</h3>
         <span className="flex items-center gap-2 text-xs text-mute"><Dot c={connected ? (paused ? 'bg-amber-500' : 'bg-up') : 'bg-down'} />{connected ? (paused ? 'tạm dừng cuộn' : 'trực tiếp') : 'mất kết nối'}</span>
-        <input className="inp !w-56 !py-1.5 ml-auto" placeholder="Lọc nhật ký…" value={filter} onChange={e => setFilter(e.target.value)} />
-        <button onClick={() => setPaused(!paused)} className="btn btn-ghost !py-1.5">{paused ? '▶ Tiếp tục' : '❚❚ Tạm dừng'}</button>
+        <div className="flex items-center gap-2 w-full md:w-auto md:ml-auto">
+          <input className="inp !py-1.5 flex-1 md:!w-56 md:flex-none" placeholder="Lọc nhật ký…" value={filter} onChange={e => setFilter(e.target.value)} />
+          <button onClick={() => setPaused(!paused)} className="btn btn-ghost !py-1.5 shrink-0">{paused ? '▶ Tiếp tục' : '❚❚ Tạm dừng'}</button>
+        </div>
       </header>
-      <div ref={box} className="mx-7 mb-7 bg-bg rounded-xl border border-line px-5 py-4 font-mono text-xs leading-6 flex-1 min-h-[240px] overflow-auto">
+      <div ref={box} className="mx-4 md:mx-7 mb-4 md:mb-7 bg-bg rounded-xl border border-line px-4 md:px-5 py-4 font-mono text-xs leading-6 h-log md:h-auto md:flex-1 md:min-h-[240px] overflow-auto">
         {shown.length ? shown.map((l, i) => <div key={i} className={cx('whitespace-pre', lvlCls(l))}>{l}</div>) :
           <div className="text-mute">{lines.length ? 'Không có dòng nào khớp bộ lọc.' : 'Chưa có nhật ký (bot.log trống hoặc chưa tồn tại).'}</div>}
       </div>
@@ -35,7 +37,7 @@ function Audit() {
   return (
     <section className="card flex flex-col min-h-0 overflow-hidden">
       <header className="px-6 pt-5 pb-3 shrink-0"><h3 className="text-base font-semibold">Thao tác gần đây</h3><p className="text-xs text-mute mt-0.5">Giờ UTC+7</p></header>
-      <div className="flex-1 min-h-0 overflow-auto px-3 pb-4">
+      <div className="h-log md:h-auto md:flex-1 md:min-h-0 overflow-auto px-3 pb-4">
         {!items.length ? <Empty title="Chưa có thao tác nào" icon="≡" /> : items.map((a, i) => (
           <div key={i} className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-bg text-sm">
             <Dot c={a.ok ? 'bg-up' : 'bg-down'} />

@@ -15,7 +15,7 @@ export default {
       ctl: 'auto auto 1fr auto',     // Điều khiển (mobile)
       'ctl-lg': 'auto 1fr auto',     // Điều khiển (lg+)
     },
-    height: { dash: '300px' },        // chiều cao khối trên của Tổng quan
+    height: { dash: '300px', log: '320px' },   // khối trên Tổng quan · khung Nhật ký (mobile)
   } },
   plugins: [],
 }
