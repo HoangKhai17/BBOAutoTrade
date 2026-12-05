@@ -216,8 +216,8 @@ export default function Dashboard({ tab0 = 'open' }) {
     { id: 'pending', label: 'Chờ mốc 24h', count: pend.data ? pend.data.counts.wait + pend.data.counts.await_swap : undefined }, { id: 'mempool', label: 'Mempool' }]
   return (
     <div className="h-full min-h-0 flex flex-col gap-5">
-      <div className="grid grid-cols-1 xl:grid-cols-[340px_1fr] gap-5 shrink-0 xl:h-[300px]">
-        <div className="grid grid-cols-2 xl:grid-cols-1 gap-4 min-h-0">
+      <div className="grid grid-cols-1 xl:grid-cols-dash gap-5 shrink-0 xl:h-dash">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4 min-h-0">
           {pos.isLoading ? <><div className="kpi"><Loading /></div><div className="kpi"><Loading /></div></> :
             books.length ? books.slice(0, 2).map((b, i) => <Kpi key={b.key} b={b} hero={i === books.length - 1 || i === 1} />) :
               <div className="card sm:col-span-2 xl:col-span-1 row-span-2"><Empty title="Chưa có sổ lệnh" icon="$">Khởi động bot ở trang Điều khiển. Sổ sẽ được tạo ở lần chạy đầu.</Empty></div>}

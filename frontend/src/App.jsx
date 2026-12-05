@@ -55,7 +55,8 @@ export default function App() {
   const live = useLive(authed)
   const get = () => (location.hash.replace('#/', '') || 'dashboard').split('/')
   const [route, setRoute] = useState(get())
-  useEffect(() => { const f = () => setRoute(get()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const [navOpen, setNavOpen] = useState(false)
+  useEffect(() => { const f = () => { setRoute(get()); setNavOpen(false) }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   useEffect(() => { const f = () => qc.setQueryData(['me'], null) || qc.invalidateQueries({ queryKey: ['me'] }); addEventListener('r1:unauth', f); return () => removeEventListener('r1:unauth', f) }, [qc])
 
   if (me.isLoading) return <div className="h-screen grid place-items-center"><Spinner className="!w-6 !h-6" /></div>
@@ -66,7 +67,8 @@ export default function App() {
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); qc.clear(); location.hash = ''; location.reload() }
   return (
     <div className="h-screen w-screen overflow-hidden flex">
-      <aside className="sidebar">
+      {navOpen && <div className="fixed inset-0 z-40 bg-ink/40 backdrop-blur-[1px] md:hidden" onClick={() => setNavOpen(false)} />}
+      <aside className={cx('sidebar fixed z-50 inset-y-0 left-0 transition-transform duration-200 md:static md:translate-x-0', navOpen ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex items-center gap-3 px-2 py-3 mb-3">
           <img src="/logo_meme.webp" alt="logo" className="w-11 h-11 object-contain shrink-0" style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,.45))' }} />
           <div><div className="text-sm font-semibold leading-tight text-white">R01 Trader</div><div className="text-[11px] text-[#9aa0c8]">Paper · BSC</div></div>
@@ -74,7 +76,7 @@ export default function App() {
         <div className="px-2 pb-1.5 text-[11px] font-medium text-[#7b82ad] uppercase tracking-wider">Menu</div>
         <nav className="space-y-1">
           {NAV.map(n => (
-            <a key={n.id} href={`#/${n.id}`} className={cx('flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition', cur.id === n.id ? 'bg-white text-accent shadow-[0_2px_6px_rgba(10,12,30,.35),0_10px_20px_-6px_rgba(79,70,229,.45)]' : 'text-[#aeb4dd] hover:bg-white/10 hover:text-white')}>
+            <a key={n.id} href={`#/${n.id}`} onClick={() => setNavOpen(false)} className={cx('flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition', cur.id === n.id ? 'bg-white text-accent shadow-[0_2px_6px_rgba(10,12,30,.35),0_10px_20px_-6px_rgba(79,70,229,.45)]' : 'text-[#aeb4dd] hover:bg-white/10 hover:text-white')}>
               <span className="w-5 text-center text-base">{n.icon}</span>{n.label}
             </a>
           ))}
@@ -86,9 +88,10 @@ export default function App() {
       </aside>
       <div className="flex-1 min-w-0 h-full flex flex-col">
         <div className="toolbar">
-          <div><h1 className="text-lg font-semibold leading-tight">{cur.title}</h1><p className="text-xs text-mute">{cur.sub}</p></div>
-          <div className="ml-auto flex items-center gap-4">
-            {!live && <span className="text-[11px] text-amber-600 border border-amber-200 bg-amber-50 rounded-full px-2 py-0.5">Mất kết nối realtime, đang thử lại…</span>}
+          <button onClick={() => setNavOpen(true)} aria-label="Menu" className="md:hidden w-9 h-9 -ml-1 mr-1 rounded-lg grid place-items-center text-ink hover:bg-bg shrink-0 text-lg">☰</button>
+          <div className="min-w-0"><h1 className="text-base md:text-lg font-semibold leading-tight truncate">{cur.title}</h1><p className="text-xs text-mute truncate">{cur.sub}</p></div>
+          <div className="ml-auto flex items-center gap-2 md:gap-4">
+            {!live && <span className="hidden md:inline-block text-[11px] text-amber-600 border border-amber-200 bg-amber-50 rounded-full px-2 py-0.5">Mất kết nối realtime, đang thử lại…</span>}
             <StatusButton />
             <button onClick={logout} title="Đăng xuất" className="w-9 h-9 rounded-full grid place-items-center text-xs font-semibold text-accent bg-accentbg border border-white" style={{ boxShadow: '0 2px 6px rgba(20,26,46,.12)' }}>{(me.data.user || 'A').slice(0, 2).toUpperCase()}</button>
           </div>

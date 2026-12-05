@@ -68,30 +68,30 @@ export default function Config() {
   const pendingRestart = st.data?.config_pending_restart && !dirtyKeys.length
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
-      {pendingRestart && <div className="shrink-0 mb-5 card !rounded-xl px-6 py-3 flex items-center justify-between text-sm border-amber-200 !bg-amber-50">
+    <div className="md:h-full md:min-h-0 flex flex-col">
+      {pendingRestart && <div className="shrink-0 mb-5 card !rounded-xl px-6 py-3 flex items-center justify-between gap-3 flex-wrap text-sm border-amber-200 !bg-amber-50">
         <span className="text-amber-800">Cấu hình đã thay đổi sau lần khởi động gần nhất. Bot vẫn đang chạy với thông số cũ.</span>
         <button onClick={async () => { setBusy(true); try { const r = await api('/api/bot/restart', { method: 'POST' }); setToast({ msg: r.ok ? 'Đã khởi động lại bot.' : r.message, ok: r.ok }) } catch (e) { setToast({ msg: e.message, ok: false }) } finally { setBusy(false); qc.invalidateQueries({ queryKey: ['status'] }) } }} className="btn btn-ghost !py-1.5">Khởi động lại ngay</button>
       </div>}
-      <div className="flex-1 min-h-0 grid grid-cols-[220px_1fr] min-[1600px]:grid-cols-[240px_1fr_300px] gap-6 items-stretch">
-        <nav className="card p-2 self-start">
+      <div className="md:flex-1 md:min-h-0 grid grid-cols-1 md:grid-cols-cfg 3xl:grid-cols-cfg-wide gap-4 md:gap-6 md:items-stretch">
+        <nav className="card p-2 self-start flex md:block gap-1 overflow-x-auto">
           {groups.map((x, i) => {
             const n = items.filter(it => it.group === x.id && dirtyKeys.includes(it.key)).length
             const ov = items.filter(it => it.group === x.id && it.overridden).length
-            return <button key={x.id} onClick={() => setGi(i)} className={cx('w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition flex items-center justify-between', i === gi ? 'bg-accentbg text-accent shadow-[0_1px_2px_rgba(79,70,229,.2)]' : 'text-sub hover:bg-bg')}>
+            return <button key={x.id} onClick={() => setGi(i)} className={cx('shrink-0 md:w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition flex items-center gap-2 md:justify-between whitespace-nowrap', i === gi ? 'bg-accentbg text-accent shadow-[0_1px_2px_rgba(79,70,229,.2)]' : 'text-sub hover:bg-bg')}>
               {x.short}{n ? <span className="w-2 h-2 rounded-full bg-accent" title={`${n} thay đổi chưa lưu`} /> : ov ? <span className="text-[11px] text-mute font-normal" title="Số thông số đang khác mặc định">{ov}</span> : null}</button>
           })}
         </nav>
-        <section className="card flex flex-col min-h-0 overflow-hidden">
-          <header className="flex items-start justify-between px-8 pt-7 pb-5 border-b border-line shrink-0">
+        <section className="card flex flex-col md:min-h-0 md:overflow-hidden">
+          <header className="flex items-start justify-between gap-3 px-4 md:px-8 pt-5 md:pt-7 pb-4 md:pb-5 border-b border-line shrink-0">
             <div><h2 className="text-lg font-semibold">{g.title}</h2><p className="text-sm text-mute mt-1">{g.desc}</p></div>
             <label className="flex items-center gap-3 text-sm text-sub cursor-pointer shrink-0 mt-1"><Sw on={adv} set={setAdv} />Nâng cao</label>
           </header>
-          <div className="divide-y divide-line/80 flex-1 overflow-auto">
+          <div className="divide-y divide-line/80 md:flex-1 md:overflow-auto">
             {shown.map(it => {
               const dirty = dirtyKeys.includes(it.key), defD = toDraft(it, it.default)
               return (
-                <div key={it.key} className="grid grid-cols-[1fr_minmax(240px,420px)] gap-10 px-8 py-5 items-center">
+                <div key={it.key} className="grid grid-cols-1 md:grid-cols-cfg-row gap-3 md:gap-10 px-4 md:px-8 py-4 md:py-5 md:items-center">
                   <div>
                     <div className="flex items-center text-sm font-medium text-ink">{it.label}{it.help && <Tip>{it.help}</Tip>}
                       {it.overridden && !dirty && <span className="ml-2 text-[11px] font-normal text-accent bg-accentbg rounded px-1.5 py-px">đã chỉnh</span>}
@@ -105,12 +105,12 @@ export default function Config() {
                 </div>)
             })}
           </div>
-          <footer className="px-8 py-4 border-t border-line flex items-center justify-between text-sm shrink-0">
+          <footer className="px-4 md:px-8 py-3 md:py-4 border-t border-line flex items-center justify-between gap-3 text-sm shrink-0">
             <span className="text-mute">{hidden > 0 ? `${hidden} thông số khác nằm trong "Nâng cao"` : ''}</span>
             <button className="text-sub hover:text-ink" onClick={() => gItems.forEach(it => !it.secret && set(it.key, toDraft(it, it.default)))}>Khôi phục mặc định nhóm này</button>
           </footer>
         </section>
-        <aside className="card p-6 hidden min-[1600px]:block self-start">
+        <aside className="card p-6 hidden 3xl:block self-start">
           <div className="text-xs font-medium text-mute uppercase tracking-wider">Hướng dẫn nhóm</div>
           <h3 className="text-base font-semibold mt-2">{g.short}</h3>
           <p className="text-sm text-sub mt-2 leading-6">{g.desc}</p>
@@ -124,8 +124,8 @@ export default function Config() {
         </aside>
       </div>
       <div className="shrink-0 flex justify-center pt-5">
-        <div className="float flex items-center gap-4 pl-6 pr-3 py-2.5 !bg-ink/90 text-white !border-white/10">
-          <span className="text-sm">{dirtyKeys.length ? <><b>{dirtyKeys.length}</b> thay đổi chưa lưu · cần khởi động lại</> : 'Chưa có thay đổi'}</span>
+        <div className="float flex flex-wrap items-center justify-center gap-2 md:gap-4 pl-4 md:pl-6 pr-3 py-2.5 max-w-full !bg-ink/90 text-white !border-white/10">
+          <span className="text-xs md:text-sm w-full md:w-auto text-center md:text-left">{dirtyKeys.length ? <><b>{dirtyKeys.length}</b> thay đổi chưa lưu · cần khởi động lại</> : 'Chưa có thay đổi'}</span>
           <button disabled={!dirtyKeys.length || busy} onClick={() => { setDrafts(base); setErrors({}) }} className="text-sm text-white/70 hover:text-white px-2 disabled:opacity-40">Hoàn tác</button>
           <button disabled={!dirtyKeys.length || busy} onClick={() => save(false)} className="btn btn-ghost !py-2 disabled:opacity-50">Lưu</button>
           <button disabled={!dirtyKeys.length || busy || !running} title={running ? '' : 'Bot đang dừng'} onClick={() => save(true)} className="btn btn-primary !py-2 disabled:opacity-50">{busy && <Spinner className="!border-white/40 !border-t-white" />}Lưu & khởi động lại</button>

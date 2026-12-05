@@ -7,9 +7,9 @@ body{background:#e8eaf2}
    background:linear-gradient(180deg,#242150 0%,#17142f 100%);
    border-right:1px solid rgba(255,255,255,.06);
    box-shadow:1px 0 0 rgba(255,255,255,.06) inset,12px 0 34px -14px rgba(14,16,38,.6)}
- .toolbar{@apply relative z-30 h-16 shrink-0 flex items-center px-8 gap-4 bg-white;
+ .toolbar{@apply relative z-30 h-16 shrink-0 flex items-center px-4 md:px-8 gap-3 md:gap-4 bg-white;
    border-bottom:1px solid #e4e7ef;box-shadow:0 1px 0 #fff inset,0 12px 26px -14px rgba(20,26,46,.28)}
- .workspace{@apply flex-1 min-h-0 overflow-auto p-7;background:
+ .workspace{@apply flex-1 min-h-0 overflow-auto p-4 md:p-7;background:
    radial-gradient(900px 480px at 8% -20%, #d7dcff 0%, transparent 60%),
    radial-gradient(820px 440px at 100% 120%, #d6e9ff 0%, transparent 55%),
    #e8eaf2}

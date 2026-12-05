@@ -78,7 +78,7 @@ export default function Control() {
   const B = ({ k, children, primary, disabled, onClick }) => <button disabled={disabled || !!busy} onClick={onClick} className={cx('btn !py-4 text-base disabled:opacity-40 disabled:cursor-not-allowed', primary ? 'btn-primary' : 'btn-ghost')}>{busy === k && <Spinner />}{children}</button>
 
   return (
-    <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-3 grid-rows-[auto_auto_1fr_auto] lg:grid-rows-[auto_1fr_auto] gap-6">
+    <div className="h-full min-h-0 grid grid-cols-1 lg:grid-cols-3 grid-rows-ctl lg:grid-rows-ctl-lg gap-6">
       <section className="card p-7 lg:col-span-2">
         <div className="flex items-center gap-3"><Dot c={STATE_DOT[st]} /><h2 className="text-xl font-semibold">{STATE_TXT[st]}</h2>
           {s?.config_pending_restart && up && <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-0.5">Cấu hình mới chờ khởi động lại</span>}</div>
@@ -118,7 +118,7 @@ export default function Control() {
 
       <div className="lg:col-span-3 grid grid-cols-1 lg:grid-cols-3 gap-6 min-h-0"><Logs /><Audit /></div>
 
-      <section className="lg:col-span-3 rounded-2xl border border-down/30 bg-gradient-to-b from-white to-[#fff5f5] px-7 py-5 flex items-center justify-between gap-8" style={{ boxShadow: '0 1px 2px rgba(20,26,46,.05),0 12px 24px -8px rgba(217,45,58,.18)' }}>
+      <section className="lg:col-span-3 rounded-2xl border border-down/30 bg-gradient-to-b from-white to-[#fff5f5] px-5 md:px-7 py-5 flex flex-wrap items-center justify-between gap-4 md:gap-8" style={{ boxShadow: '0 1px 2px rgba(20,26,46,.05),0 12px 24px -8px rgba(217,45,58,.18)' }}>
         <div><h3 className="text-base font-semibold text-down">Vùng nguy hiểm</h3>
           <p className="text-sm text-sub mt-1">Dừng bot ngay lập tức và khoá, không tự bật lại. Cần xác nhận trước khi thực hiện.</p></div>
         <button disabled={!!busy} onClick={() => setConfirm('emergency')} className="btn border-down text-down bg-white hover:bg-downbg shrink-0">{busy === 'emergency' && <Spinner />}Dừng khẩn cấp</button>
