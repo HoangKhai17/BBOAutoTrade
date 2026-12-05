@@ -1,18 +1,22 @@
 @tailwind base; @tailwind components; @tailwind utilities;
 html,body,#root{height:100%;margin:0;overflow:hidden;color:#141a2e;font-family:Inter,'Noto Sans',ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums}
-body{background:#eef0f6}
+body{background:#e8eaf2}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#cdd3e2;border-radius:6px;border:2px solid transparent;background-clip:padding-box}
 @layer components{
- .sidebar{@apply w-[220px] shrink-0 h-full border-r border-line p-3 flex flex-col;background:linear-gradient(#eef0f8,#e8ebf5);box-shadow:4px 0 16px -8px rgba(20,26,46,.12)}
- .toolbar{@apply relative z-30 h-16 shrink-0 flex items-center px-8 gap-4 border-b border-line bg-white/85 backdrop-blur;box-shadow:0 1px 0 #fff inset,0 4px 16px -8px rgba(20,26,46,.12)}
+ .sidebar{@apply w-[224px] shrink-0 h-full p-3 flex flex-col;color:#c3c8e6;
+   background:linear-gradient(180deg,#242150 0%,#17142f 100%);
+   border-right:1px solid rgba(255,255,255,.06);
+   box-shadow:1px 0 0 rgba(255,255,255,.06) inset,12px 0 34px -14px rgba(14,16,38,.6)}
+ .toolbar{@apply relative z-30 h-16 shrink-0 flex items-center px-8 gap-4 bg-white;
+   border-bottom:1px solid #e4e7ef;box-shadow:0 1px 0 #fff inset,0 12px 26px -14px rgba(20,26,46,.28)}
  .workspace{@apply flex-1 min-h-0 overflow-auto p-7;background:
-   radial-gradient(900px 480px at 8% -20%, #dfe3ff 0%, transparent 60%),
-   radial-gradient(800px 420px at 100% 120%, #e4f0ff 0%, transparent 55%),
-   #eef0f6}
+   radial-gradient(900px 480px at 8% -20%, #d7dcff 0%, transparent 60%),
+   radial-gradient(820px 440px at 100% 120%, #d6e9ff 0%, transparent 55%),
+   #e8eaf2}
  .card{@apply bg-white border border-line rounded-2xl;
-   box-shadow:0 1px 1px rgba(20,26,46,.04),0 3px 6px rgba(20,26,46,.05),0 12px 24px -6px rgba(20,26,46,.10)}
+   box-shadow:0 1px 1px rgba(20,26,46,.04),0 4px 10px rgba(20,26,46,.06),0 20px 38px -12px rgba(28,34,78,.18)}
  .kpi-wrap{perspective:1100px}
- .kpi{@apply relative rounded-2xl border border-white p-6 h-full transition-transform duration-300;
+ .kpi{@apply relative rounded-2xl border border-white p-4 h-full transition-transform duration-300;
    background:linear-gradient(160deg,#ffffff 0%,#f3f4ff 100%);
    box-shadow:0 1px 0 #fff inset,0 2px 3px rgba(20,26,46,.06),0 10px 18px rgba(79,70,229,.08),0 28px 44px -12px rgba(40,50,110,.28);
    transform:rotateX(3deg) rotateY(-3deg);transform-origin:center}

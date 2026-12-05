@@ -68,19 +68,19 @@ export default function App() {
     <div className="h-screen w-screen overflow-hidden flex">
       <aside className="sidebar">
         <div className="flex items-center gap-3 px-2 py-3 mb-3">
-          <div className="w-9 h-9 rounded-xl grid place-items-center text-white font-bold text-xs" style={{ background: 'linear-gradient(145deg,#7a72ff,#4338ca)', boxShadow: '0 6px 12px rgba(79,70,229,.35), 0 1px 0 rgba(255,255,255,.4) inset' }}>R1</div>
-          <div><div className="text-sm font-semibold leading-tight">R1 Trader</div><div className="text-[11px] text-mute">Paper · BSC</div></div>
+          <img src="/logo_meme.webp" alt="logo" className="w-11 h-11 object-contain shrink-0" style={{ filter: 'drop-shadow(0 3px 6px rgba(0,0,0,.45))' }} />
+          <div><div className="text-sm font-semibold leading-tight text-white">R01 Trader</div><div className="text-[11px] text-[#9aa0c8]">Paper · BSC</div></div>
         </div>
-        <div className="px-2 pb-1.5 text-[11px] font-medium text-mute uppercase tracking-wider">Menu</div>
+        <div className="px-2 pb-1.5 text-[11px] font-medium text-[#7b82ad] uppercase tracking-wider">Menu</div>
         <nav className="space-y-1">
           {NAV.map(n => (
-            <a key={n.id} href={`#/${n.id}`} className={cx('flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition', cur.id === n.id ? 'bg-white text-accent shadow-[0_1px_2px_rgba(20,26,46,.10),0_6px_12px_rgba(79,70,229,.12)]' : 'text-sub hover:bg-white/60')}>
+            <a key={n.id} href={`#/${n.id}`} className={cx('flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition', cur.id === n.id ? 'bg-white text-accent shadow-[0_2px_6px_rgba(10,12,30,.35),0_10px_20px_-6px_rgba(79,70,229,.45)]' : 'text-[#aeb4dd] hover:bg-white/10 hover:text-white')}>
               <span className="w-5 text-center text-base">{n.icon}</span>{n.label}
             </a>
           ))}
         </nav>
-        <div className="mt-auto rounded-xl bg-white/70 border border-white p-3 text-xs text-mute" style={{ boxShadow: '0 2px 6px rgba(20,26,46,.06)' }}>
-          <div className="text-sm font-medium text-ink">Chế độ Paper</div>
+        <div className="mt-auto rounded-xl bg-white/[.07] border border-white/10 p-3 text-xs text-[#9aa0c8]" style={{ boxShadow: '0 1px 0 rgba(255,255,255,.06) inset' }}>
+          <div className="text-sm font-medium text-white">Chế độ Paper</div>
           <div className="mt-1">Không dùng tiền thật</div>
         </div>
       </aside>
