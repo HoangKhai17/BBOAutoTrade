@@ -101,7 +101,7 @@ function Kpi({ b, hero }) {
 }
 
 function EquityCard({ bank }) {
-  const q = useApi('equity', '/api/equity', { refetchInterval: 60000 })
+  const q = useApi('equity', '/api/equity', { refetchInterval: 20000 })
   const pts = q.data?.points || []
   const keys = [...new Set(pts.flatMap(p => Object.keys(p.eq)))].sort((a, b) => a - b)
   const last = pts[pts.length - 1]
@@ -142,7 +142,7 @@ function Positions({ open }) {
 
 const REASON = { trail: 'Trailing', sl: 'SL', stop: 'SL', maxhold: 'Hết hạn giữ' }
 function Closed() {
-  const q = useApi('evals', '/api/evals')
+  const q = useApi('evals', '/api/evals', { refetchInterval: 20000 })
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorBox error={q.error} onRetry={q.refetch} />
   const rows = q.data.closed
@@ -161,7 +161,7 @@ function Closed() {
 }
 
 function Pending() {
-  const q = useApi('pending', '/api/pending', { refetchInterval: 30000 })
+  const q = useApi('pending', '/api/pending', { refetchInterval: 15000 })
   const [, tick] = useState(0)
   React.useEffect(() => { const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t) }, [])
   if (q.isLoading) return <Loading />
@@ -189,7 +189,7 @@ function Pending() {
 }
 
 function Mempool() {
-  const q = useApi('mempool', '/api/mempool')
+  const q = useApi('mempool', '/api/mempool', { refetchInterval: 20000 })
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorBox error={q.error} onRetry={q.refetch} />
   const m = q.data
@@ -207,9 +207,9 @@ function Mempool() {
 
 export default function Dashboard({ tab0 = 'open' }) {
   const [tab, setTab] = useState(tab0)
-  const pos = useApi('positions', '/api/positions', { refetchInterval: 30000 })
-  const pend = useApi('pending', '/api/pending', { refetchInterval: 30000 })
-  const ev = useApi('evals', '/api/evals')
+  const pos = useApi('positions', '/api/positions', { refetchInterval: 10000 })
+  const pend = useApi('pending', '/api/pending', { refetchInterval: 15000 })
+  const ev = useApi('evals', '/api/evals', { refetchInterval: 20000 })
   const books = pos.data?.books || []
   const bank = books[0]?.bank
   const tabs = [{ id: 'open', label: 'Vị thế đang mở', count: pos.data?.open.length }, { id: 'closed', label: 'Lệnh đã đóng', count: ev.data?.closed.length },

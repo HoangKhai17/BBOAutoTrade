@@ -1940,7 +1940,7 @@ class Bot:
                         self.check()
                     self.last_check = now
                     self.beat()
-                if now - self.last_eq >= 600:
+                if now - self.last_eq >= 120:
                     self.equity_snapshot()
                     self.last_eq = now
                     with self.lk_pend:
