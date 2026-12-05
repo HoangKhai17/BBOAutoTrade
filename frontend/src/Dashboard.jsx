@@ -106,7 +106,7 @@ function EquityCard({ bank }) {
   const keys = [...new Set(pts.flatMap(p => Object.keys(p.eq)))].sort((a, b) => a - b)
   const last = pts[pts.length - 1]
   return (
-    <section className="card flex flex-col h-full min-h-0">
+    <section className="card flex flex-col h-full min-h-0 min-w-0">
       <div className="flex items-center justify-between px-6 pt-4 pb-1 flex-wrap gap-y-1">
         <h2 className="text-base font-semibold">Equity</h2>
         {last && <div className="flex items-center gap-4 text-xs text-sub">
@@ -114,7 +114,7 @@ function EquityCard({ bank }) {
           <span className="text-mute">{fmtTime(last.t)} (UTC+7)</span>
         </div>}
       </div>
-      <div className="px-4 pb-4 flex-1 min-h-[160px]">
+      <div className="px-4 pb-4 flex-1 min-h-[160px] min-w-0">
         {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> :
           pts.length < 2 ? <Empty title="Chưa đủ dữ liệu equity" icon="↗">Bot ghi equity mỗi 10 phút. Đường biểu đồ sẽ hiện sau vài lần ghi.</Empty> :
             <Chart points={pts} keys={keys} bank={bank || 150} />}
@@ -215,16 +215,16 @@ export default function Dashboard({ tab0 = 'open' }) {
   const tabs = [{ id: 'open', label: 'Vị thế đang mở', count: pos.data?.open.length }, { id: 'closed', label: 'Lệnh đã đóng', count: ev.data?.closed.length },
     { id: 'pending', label: 'Chờ mốc 24h', count: pend.data ? pend.data.counts.wait + pend.data.counts.await_swap : undefined }, { id: 'mempool', label: 'Mempool' }]
   return (
-    <div className="md:h-full md:min-h-0 flex flex-col gap-5">
-      <div className="grid grid-cols-1 xl:grid-cols-dash gap-5 shrink-0 xl:h-dash">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4 min-h-0">
+    <div className="md:h-full md:min-h-0 flex flex-col gap-5 min-w-0 overflow-x-hidden">
+      <div className="grid grid-cols-1 xl:grid-cols-dash gap-5 shrink-0 xl:h-dash min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4 min-h-0 min-w-0">
           {pos.isLoading ? <><div className="kpi"><Loading /></div><div className="kpi"><Loading /></div></> :
             books.length ? books.slice(0, 2).map((b, i) => <Kpi key={b.key} b={b} hero={i === books.length - 1 || i === 1} />) :
               <div className="card sm:col-span-2 xl:col-span-1 row-span-2"><Empty title="Chưa có sổ lệnh" icon="$">Khởi động bot ở trang Điều khiển. Sổ sẽ được tạo ở lần chạy đầu.</Empty></div>}
         </div>
         <EquityCard bank={bank} />
       </div>
-      <section className="card overflow-hidden flex flex-col min-h-[300px] md:flex-1">
+      <section className="card overflow-hidden flex flex-col min-h-[300px] md:flex-1 min-w-0">
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
         <div className="md:flex-1 md:min-h-0 flex flex-col">
           {tab === 'open' && (pos.isLoading ? <Loading /> : pos.error ? <ErrorBox error={pos.error} onRetry={pos.refetch} /> : <Positions open={pos.data.open} />)}

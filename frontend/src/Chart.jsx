@@ -46,7 +46,7 @@ export default function Chart({ points, keys, bank = 150 }) {
   const flip = leftPct > 62
 
   return (
-    <div className="relative w-full h-full" ref={ref} onMouseMove={onMove} onMouseLeave={() => setHi(null)}>
+    <div className="relative w-full h-full overflow-hidden" ref={ref} onMouseMove={onMove} onMouseLeave={() => setHi(null)}>
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block">
         <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#4f46e5" stopOpacity=".12" /><stop offset="1" stopColor="#4f46e5" stopOpacity="0" /></linearGradient></defs>
         {ticks.map((t, i) => <g key={i}><line x1={P.l} x2={w - P.r} y1={y(t)} y2={y(t)} stroke="#eceef2" /><text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#8a93a3">${+t.toFixed(2)}</text></g>)}
