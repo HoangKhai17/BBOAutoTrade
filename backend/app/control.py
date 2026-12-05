@@ -7,9 +7,11 @@ import json, os, shutil, signal, subprocess, sys, time
 
 from . import settings, botfiles
 
-B = settings.BOT_DIR
+CODE = settings.BOT_DIR            # bot.py + start/stop/supervisor .sh
+B = settings.BOT_DATA_DIR          # runtime files: pids, markers, state, logs (= CODE unless R1_BOT_DATA_DIR set)
 AUDIT = settings.DATA_DIR / "audit.jsonl"
 IS_WIN = os.name == "nt"
+_ENV = {**os.environ, "R1_BOT_DATA_DIR": str(B), "R1FAST_ROOT": str(B)}   # bot/scripts write runtime files here
 
 
 def audit(user, action, ok=True, detail=None):
@@ -42,9 +44,9 @@ def _python_bin():
 
 # ---------------- Linux: bash scripts ----------------
 def _run(script, timeout=30):
-    path = B / script
+    path = CODE / script
     os.chmod(path, os.stat(path).st_mode | 0o111)
-    r = subprocess.run(["bash", str(path)], cwd=B, capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(["bash", str(path)], cwd=CODE, env=_ENV, capture_output=True, text=True, timeout=timeout)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -54,7 +56,7 @@ def _win_start():
         return 0, f"bot đã chạy pid {botfiles.bot_pid()}"
     out = open(B / "stdout.log", "ab")
     flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    proc = subprocess.Popen([_python_bin(), "-u", str(B / "bot.py")], cwd=str(B),
+    proc = subprocess.Popen([_python_bin(), "-u", str(CODE / "bot.py")], cwd=str(B), env=_ENV,
                             stdout=out, stderr=out, stdin=subprocess.DEVNULL, creationflags=flags, close_fds=True)
     (B / "bot.pid").write_text(str(proc.pid))
     time.sleep(1.2)
@@ -136,7 +138,7 @@ def report(user, hours=24.0, offline=False):
     if offline:
         cmd.append("--offline")
     try:
-        r = subprocess.run(cmd, cwd=B, capture_output=True, text=True, timeout=90)
+        r = subprocess.run(cmd, cwd=CODE, env=_ENV, capture_output=True, text=True, timeout=90)
         out, ok = (r.stdout + ("\n" + r.stderr if r.stderr.strip() else "")).strip(), r.returncode == 0
     except subprocess.TimeoutExpired:
         out, ok = "Hết thời gian chờ (90 s).", False

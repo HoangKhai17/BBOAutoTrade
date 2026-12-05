@@ -2,8 +2,9 @@
 """Vietnamese-ready daily summary of the R1 paper bot. Usage: python3 daily_report.py [--hours 24] [--offline]"""
 import os, sys, json, time, argparse
 from datetime import datetime, timezone, timedelta
-ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, ROOT)
+CODE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.environ.get("R1FAST_ROOT") or CODE   # state/equity/evals files (may be a separate data dir)
+sys.path.insert(0, CODE)                        # imports (chain, rpcx, ...) come from the code dir
 TZ7 = timezone(timedelta(hours=7))
 ap = argparse.ArgumentParser()
 ap.add_argument("--hours", type=float, default=24)

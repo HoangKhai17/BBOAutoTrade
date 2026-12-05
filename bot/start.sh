@@ -1,15 +1,18 @@
 #!/bin/bash
 # Idempotent: start supervisor if not running. Safe to call anytime.
+# Runtime files go to $DATA (R1_BOT_DATA_DIR, default = this script's dir).
 DIR="$(cd "$(dirname "$0")" && pwd)"
-cd "$DIR"
-if [ -f supervisor.pid ] && kill -0 "$(cat supervisor.pid)" 2>/dev/null; then
-  echo "supervisor already running pid $(cat supervisor.pid)"
+DATA="${R1_BOT_DATA_DIR:-$DIR}"
+mkdir -p "$DATA"
+export R1_BOT_DATA_DIR="$DATA"
+if [ -f "$DATA/supervisor.pid" ] && kill -0 "$(cat "$DATA/supervisor.pid")" 2>/dev/null; then
+  echo "supervisor already running pid $(cat "$DATA/supervisor.pid")"
   exit 0
 fi
 nohup setsid bash "$DIR/supervisor.sh" > /dev/null 2>&1 &
 for i in 1 2 3 4 5; do
-  if [ -f supervisor.pid ] && kill -0 "$(cat supervisor.pid)" 2>/dev/null; then
-    echo "supervisor started pid $(cat supervisor.pid)"
+  if [ -f "$DATA/supervisor.pid" ] && kill -0 "$(cat "$DATA/supervisor.pid")" 2>/dev/null; then
+    echo "supervisor started pid $(cat "$DATA/supervisor.pid")"
     exit 0
   fi
   sleep 1

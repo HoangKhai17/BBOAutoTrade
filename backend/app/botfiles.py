@@ -4,7 +4,8 @@ from pathlib import Path
 
 from . import settings
 
-B = settings.BOT_DIR
+B = settings.BOT_DATA_DIR    # runtime files (state/pid/heartbeat/logs) live here; = BOT_DIR unless R1_BOT_DATA_DIR set
+CODE = settings.BOT_DIR      # the bot.py / supervisor.sh that must appear in the process cmdline
 DAY = 86400
 
 
@@ -94,11 +95,11 @@ def pid_of(pidfile: str, needle: str):
 
 
 def bot_pid():
-    return pid_of("bot.pid", f"{B}/bot.py")
+    return pid_of("bot.pid", f"{CODE}/bot.py")
 
 
 def supervisor_pid():
-    return pid_of("supervisor.pid", f"{B}/supervisor.sh")
+    return pid_of("supervisor.pid", f"{CODE}/supervisor.sh")
 
 
 def proc_start(pid):

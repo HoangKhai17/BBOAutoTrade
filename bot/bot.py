@@ -213,6 +213,7 @@ EQUITY = os.path.join(ROOT, "equity.jsonl")
 HEART = os.path.join(ROOT, "heartbeat.txt")
 TAXCACHE = os.path.join(ROOT, "deep_cache.json")
 LATLOG = os.path.join(ROOT, "latency.jsonl")
+TRADES = os.path.join(ROOT, "trades.jsonl")   # flat, append-only log of every closed trade (kept across resets)
 
 log = logging.getLogger("r1fast")
 log.setLevel(logging.INFO)
@@ -1154,7 +1155,7 @@ class Bot:
                 if hist and hist["after"]:
                     ex = self.replay(pos, hist["after"])
                     if ex:
-                        self.close(key, pos, ex[0], ex[1], t_exit=ex[2])
+                        self.close(key, pos, ex[0], ex[1], t_exit=ex[2], src="catchup")
             self.open_set = frozenset(x["pair"] for L in self.st["ledgers"].values() for x in L["open"])
         if not hist:
             bt = self.block_time(fp["blk"], float(fp["ts"]))
@@ -1263,8 +1264,7 @@ class Bot:
                 if not rr:
                     x.pop("exiting", None)
                     continue
-                tr = self.close(key, x, why, rr)
-                tr["exit_src"] = src
+                tr = self.close(key, x, why, rr, src=src)
                 tr["exit_trig_blk"], tr["exit_fill_blk"] = trig_blk, used
                 tr["exit_fill_off"] = used - trig_blk
                 lead = self.mp_lead(mp, trig_blk, trig_bt) if mp else {}
@@ -1327,8 +1327,7 @@ class Bot:
                     log.info(f"[${key}] catch-up replay {x['sym']} {len(syncs)} syncs over {head-lb} blocks {why_log}")
                     ex = self.replay(x, syncs)
                     if ex:
-                        tr = self.close(key, x, ex[0], ex[1], t_exit=ex[2])
-                        tr["exit_src"] = "catchup"
+                        tr = self.close(key, x, ex[0], ex[1], t_exit=ex[2], src="catchup")
                         self.cnt("catchup_exits")
                     else:
                         x["last_blk"] = head
@@ -1713,7 +1712,7 @@ class Bot:
         rq_raw, rt_raw = (rr[0], rr[1]) if x["q_is0"] else (rr[1], rr[0])
         return rq_raw / 1e18, rt_raw / 10 ** x["decimals"]
 
-    def close(self, key, x, why, rr, t_exit=None):
+    def close(self, key, x, why, rr, t_exit=None, src=None):
         L = self.st["ledgers"][key]
         rq, rt = self._rq_rt(x, rr)
         qu = self.qusd(x["quote"])
@@ -1725,9 +1724,19 @@ class Bot:
         pnl = out - x["size"] - gas_used
         x.pop("exiting", None)
         tr = dict(x, t_exit=now, hist_exit=bool(t_exit), exit_mid=rq / rt * qu if rt else 0, proceeds=out, reason=why,
-                  gas_used=gas_used, pnl=pnl, ret=pnl / x["size"], hold_h=(now - x["t_entry"]) / 3600)
+                  gas_used=gas_used, pnl=pnl, ret=pnl / x["size"], hold_h=(now - x["t_entry"]) / 3600, exit_src=src)
         L["open"] = [y for y in L["open"] if y is not x]
         L["closed"].append(tr)
+        try:   # flat append-only trade log for analysis (survives ledger resets)
+            jappend(TRADES, dict(
+                book=key, size=x["size"], symbol=x.get("sym"), token=x["base"], pair=x["pair"], quote=x["quote"],
+                t_entry=x["t_entry"], t_entry_7=f7(x["t_entry"]), t_exit=now, t_exit_7=f7(now),
+                hold_h=round(tr["hold_h"], 4), entry_mid=x.get("entry_mid"), exit_mid=tr["exit_mid"], tokens=x.get("tokens"),
+                proceeds=round(out, 6), gas_used=round(gas_used, 6), pnl=round(pnl, 6), ret=round(tr["ret"], 6),
+                reason=why, exit_src=src, entry_path=x.get("entry_path"), entry_blk=x.get("entry_blk"),
+                liq_entry=x.get("liq_entry"), variant=CFG["variant"]))
+        except Exception as e:
+            log.warning(f"trades.jsonl append failed {e!r}")
         log.info(f"[${key}] PAPER SELL {x['sym']} reason={why} proceeds=${out:.3f} pnl=${pnl:+.3f} "
                  f"({tr['ret']*100:+.1f}%) hold={tr['hold_h']:.1f}h cash={L['trade_cash']:.2f}")
         return tr

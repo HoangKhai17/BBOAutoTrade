@@ -5,8 +5,8 @@ from pathlib import Path
 
 from . import settings
 
-CONFIG = settings.BOT_DIR / "config.json"
-BACKUPS = settings.BOT_DIR / "config_backups"
+CONFIG = settings.BOT_DATA_DIR / "config.json"          # the bot reads overrides from its runtime (data) dir
+BACKUPS = settings.BOT_DATA_DIR / "config_backups"
 LOCKED = {"variant"}
 
 GROUPS = [

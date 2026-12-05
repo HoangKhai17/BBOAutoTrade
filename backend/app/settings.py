@@ -33,10 +33,14 @@ ADMIN_PASSWORD_HASH = os.environ.get("R1_ADMIN_PASSWORD_HASH", "")
 SECRET_KEY = os.environ.get("R1_SECRET_KEY", "")
 SESSION_HOURS = float(os.environ.get("R1_SESSION_HOURS", "12"))
 COOKIE_SECURE = _bool("R1_COOKIE_SECURE", False)       # set true behind HTTPS
-BOT_DIR = Path(os.environ.get("R1_BOT_DIR", PROJECT_DIR / "bot")).resolve()
-DATA_DIR = Path(os.environ.get("R1_DATA_DIR", BACKEND_DIR / "data")).resolve()
+BOT_DIR = Path(os.environ.get("R1_BOT_DIR", PROJECT_DIR / "bot")).resolve()            # code: bot.py + *.sh
+# Bot runtime files (state.json, config.json, *.jsonl, logs, pids). Default = BOT_DIR (unchanged behaviour);
+# set R1_BOT_DATA_DIR to keep data/config separate from code so updates/re-setup never touch them.
+BOT_DATA_DIR = Path(os.environ.get("R1_BOT_DATA_DIR", BOT_DIR)).resolve()
+DATA_DIR = Path(os.environ.get("R1_DATA_DIR", BACKEND_DIR / "data")).resolve()         # backend's own data (audit)
 WEB_DIR = Path(os.environ.get("R1_WEB_DIR", PROJECT_DIR / "frontend" / "web-static")).resolve()
 BOT_AUTOSTART = _bool("R1_BOT_AUTOSTART", False)       # start the bot when the backend boots (unless stopped by user)
 PYTHON_BIN = os.environ.get("R1_PYTHON", "python3")
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+BOT_DATA_DIR.mkdir(parents=True, exist_ok=True)

@@ -15,11 +15,17 @@ bot/deep_cache.json
 bot/faults.log
 bot/config.json
 bot/config_backups/
+bot/*.bak-*
+bot/trades.jsonl
 bot/bot.pid
 bot/supervisor.pid
 bot/.stopped
 bot/.emergency.json
 bot/_wintest/
+
+# separated bot runtime data dir (R1_BOT_DATA_DIR), if used
+/data/
+bot/data/
 
 # backend runtime
 backend/data/
