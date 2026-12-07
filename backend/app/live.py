@@ -4,6 +4,7 @@ Derives the wallet address from R1_LIVE_PRIVATE_KEY (env only) and reads BNB + q
 It NEVER returns, logs, or transmits the private key. No trading happens here — the executor is a later phase.
 web3 is imported lazily so the backend still runs if web3 is not installed yet.
 """
+import json
 import time
 
 from . import settings
@@ -29,6 +30,35 @@ def _cfg():
         return {}
 
 
+def _book():
+    """Live executor book written by the bot (live_state.json). Safe: never contains the key."""
+    p = settings.BOT_DATA_DIR / "live_state.json"
+    try:
+        with open(p) as f:
+            st = json.load(f)
+    except Exception:
+        return None
+    opn = st.get("open", []) or []
+    return {
+        "locked": bool(st.get("locked")),
+        "lock_reason": st.get("lock_reason", ""),
+        "kill": (settings.BOT_DATA_DIR / ".live_off").exists(),
+        "open": len(opn),
+        "n_closed": int(st.get("n_closed", 0)),
+        "realized_pnl": round(float(st.get("realized_pnl", 0.0)), 4),
+        "day": st.get("day"),
+        "day_loss": round(float(st.get("day_loss", 0.0)), 4),
+        "consec_losses": int(st.get("consec_losses", 0)),
+        "open_positions": [
+            {"sym": o.get("sym"), "token": o.get("base"), "pair": o.get("pair"),
+             "size_usd": o.get("size_usd"), "entry_mid": o.get("entry_mid"),
+             "t_entry_7": o.get("t_entry_7"), "dry": o.get("dry")}
+            for o in opn[:20]
+        ],
+        "recent": (st.get("closed", []) or [])[-10:],
+    }
+
+
 def _address():
     from eth_account import Account
     return Account.from_key(settings.LIVE_PRIVATE_KEY).address
@@ -42,7 +72,8 @@ def wallet_status():
         "enabled": bool(cfg.get("live_enabled")),
         "dry_run": bool(cfg.get("live_dry_run", True)),
         "quote": cfg.get("live_quote", "USDT"),
-        "phase": "1 — chỉ xem số dư (chưa giao dịch)",
+        "phase": "2 — executor dry-run (tính & ghi lệnh, chưa gửi tx thật)",
+        "book": _book(),
     }
     if not settings.LIVE_PRIVATE_KEY:
         return {**base, "ok": False, "reason": "Chưa cấu hình R1_LIVE_PRIVATE_KEY trong .env"}

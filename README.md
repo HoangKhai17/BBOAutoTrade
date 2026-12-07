@@ -31,3 +31,16 @@ cd ~/BBOAutoTrade && git pull && sudo systemctl restart r1-trader
 ```
 
 Lần đầu nếu `git pull` báo vướng quyền thực thi các file `.sh`, chạy một lần: `git config core.fileMode false`. Restart `r1-trader` chỉ khởi động lại backend; muốn bot chạy code mới thì bấm **Khởi động lại** ở trang Điều khiển (hoặc `bash bot/stop.sh && bash bot/start.sh`).
+
+## Chế độ Live (GĐ2 — executor dry-run)
+
+Bot chạy song song paper + live. Khi rule R1 kích hoạt (cùng bộ lọc với paper), executor live **tính ra giao dịch thật** (approve + swap PancakeSwap V2: số lượng, `amountOutMin`, gas, deadline) rồi **ghi log** mà **chưa gửi** khi còn `live_dry_run`.
+
+Bật thử (an toàn, không tốn tiền):
+
+1. Cài web3 cho backend: `pip install 'web3>=6,<8'` (local đã có; server: `.venv/bin/pip install 'web3>=6,<8'`).
+2. Dùng **ví hot riêng** (không phải ví chính), nạp một ít. Thêm vào `.env`: `R1_LIVE_PRIVATE_KEY=0x...` rồi `chmod 600 .env`.
+3. Trong tab **Cấu hình**: bật **live_enabled = true**, giữ **live_dry_run = true**. Lưu và **Khởi động lại** bot.
+4. Xem log bot: mỗi lần R1 vào/ra lệnh sẽ in `[LIVE][DRY-RUN] WOULD BUY/SELL …`. Sổ live hiện ở trang **Điều khiển** (thẻ *Sổ Live*).
+
+An toàn: khoá cứng khi file `.live_off` tồn tại trong thư mục data, tự khoá khi chạm `live_daily_loss_usd` / `live_max_consec_losses`. Private key **chỉ** ở `.env`, không bao giờ ghi log / gửi đi. Gửi tx thật là GĐ3 (tắt `live_dry_run`).

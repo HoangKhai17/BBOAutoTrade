@@ -49,6 +49,7 @@ from multicall import encode_aggregate3, decode_aggregate3
 from wsclient import WS, WSClosed
 import mempool as MP
 from consumer import MempoolConsumer
+from live_exec import LiveExec
 
 # 1rpc.io measured ~1 s per call and ~6 blocks behind head: too slow/stale for block-pinned fills and fast checks.
 rpcx.CALL_EPS[:] = [u for u in rpcx.CALL_EPS if "1rpc.io" not in u]
@@ -554,6 +555,8 @@ class Bot:
         self.mp_feed = self.mp_sse = None
         self.mpc = MempoolConsumer(watch_pairs=set(), on_swap=self._mp_swap, dedup=60000)
         self.last_mp_beat = self.last_mp_pre_beat = time.time()
+        # ---- LIVE executor (real trades). Default off + dry-run; shares the paper R1 trigger. ----
+        self.live = LiveExec(CFG, ROOT, log, jload, jsave, jappend, f7)
         self._refresh_sets()
 
     # ---------- helpers ----------
@@ -1195,6 +1198,11 @@ class Bot:
         self.last_dash = 0
         self.save_st()
         self._refresh_sets()
+        if not hist:   # LIVE acts on fresh signals only (never on historical catch-up replays)
+            try:
+                self.live.try_buy(p, r, meta, rq_raw, rt_raw, qu, mid, blk)
+            except Exception as e:
+                log.warning(f"[LIVE] buy hook failed {e!r}")
 
     def take_gas(self, L, g):
         if L["fee_cash"] >= g:
@@ -1763,6 +1771,10 @@ class Bot:
             log.warning(f"trades.jsonl append failed {e!r}")
         log.info(f"[${key}] PAPER SELL {x['sym']} reason={why} proceeds=${out:.3f} pnl=${pnl:+.3f} "
                  f"({tr['ret']*100:+.1f}%) hold={tr['hold_h']:.1f}h cash={L['trade_cash']:.2f}")
+        try:   # LIVE mirrors the paper exit on the same pair (idempotent across ledgers)
+            self.live.try_sell(x["pair"], rr, qu, why)
+        except Exception as e:
+            log.warning(f"[LIVE] sell hook failed {e!r}")
         return tr
 
     def equity_snapshot(self):

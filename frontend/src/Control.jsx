@@ -107,7 +107,7 @@ export default function Control() {
 
       <div className="flex flex-col gap-6">
         <section className="card p-6 flex flex-col gap-4">
-          <div><h3 className="text-base font-semibold">Chế độ giao dịch</h3><p className="text-sm text-mute mt-1">Paper: giao dịch giả. Live: tiền thật (đang phát triển — GĐ1).</p></div>
+          <div><h3 className="text-base font-semibold">Chế độ giao dịch</h3><p className="text-sm text-mute mt-1">Paper: giao dịch giả. Live: tiền thật (đang phát triển — GĐ2: executor dry-run).</p></div>
           <div className="flex p-1 bg-bg rounded-xl border border-line text-sm font-medium self-start">
             <span className="px-5 py-2 rounded-lg bg-white shadow-[0_1px_2px_rgba(20,26,46,.12),0_4px_8px_rgba(20,26,46,.08)] text-accent">Paper</span>
             <span className={cx('px-5 py-2 rounded-lg flex items-center gap-2', lv?.enabled ? 'text-down' : 'text-mute')}>Live <span className="text-[11px] font-normal">{lv?.enabled ? 'đang bật' : 'đang tắt'}</span></span>
@@ -121,6 +121,35 @@ export default function Control() {
                 <div className="mt-2"><span className={cx('text-[11px] px-1.5 py-0.5 rounded', lv.dry_run ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-downbg text-down border border-down/30')}>{lv.dry_run ? 'DRY-RUN (chưa gửi tx)' : 'GỬI TX THẬT'}</span></div>
               </> : <div className="mt-1 text-xs text-down">{lv.reason}</div>}
           </div>
+          {lv?.book && (
+            <div className="rounded-xl border border-line bg-bg/60 p-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="font-medium">Sổ Live</span>
+                {lv.book.locked
+                  ? <span className="text-[11px] px-1.5 py-0.5 rounded bg-downbg text-down border border-down/30">ĐÃ KHOÁ</span>
+                  : lv.book.kill
+                    ? <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">KILL-SWITCH</span>
+                    : <span className="text-[11px] text-mute">đang hoạt động</span>}
+              </div>
+              {lv.book.locked && lv.book.lock_reason && <div className="mt-1 text-xs text-down">{lv.book.lock_reason} — xoá file .live_off để bật lại</div>}
+              <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+                <div><div className="text-[11px] text-mute">Đang mở</div><div className="font-semibold text-ink">{lv.book.open}</div></div>
+                <div><div className="text-[11px] text-mute">Đã đóng</div><div className="font-semibold text-ink">{lv.book.n_closed}</div></div>
+                <div><div className="text-[11px] text-mute">PnL</div><div className={cx('font-semibold', lv.book.realized_pnl >= 0 ? 'text-up' : 'text-down')}>{lv.book.realized_pnl >= 0 ? '+' : ''}{lv.book.realized_pnl}$</div></div>
+              </div>
+              <div className="mt-1 text-[11px] text-mute text-center">Lỗ hôm nay {lv.book.day_loss}$ · thua liên tiếp {lv.book.consec_losses}</div>
+              {lv.book.open_positions?.length > 0 && (
+                <div className="mt-2 border-t border-line pt-2 space-y-1">
+                  {lv.book.open_positions.map((o, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-sub">{o.sym} <span className="text-mute">{o.size_usd}$</span></span>
+                      <span className="text-mute">{o.dry ? 'dry' : 'live'} · {o.t_entry_7?.slice(5, 16)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
         <section className="card p-6 flex items-center justify-between gap-4">
           <div><h3 className="text-base font-semibold">Báo cáo hằng ngày</h3><p className="text-sm text-mute mt-1">Tóm tắt 24 giờ qua của các sổ lệnh.</p></div>
