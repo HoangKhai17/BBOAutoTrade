@@ -41,11 +41,15 @@ def _txhash(lg):
 
 
 def scan(pair, base_is_token0, head, lookback=130000, chunk=20000,
-         enough=2, cap_logs=5000, resolve_router=10, log=None):
-    """Quét Swap trên pair (mới -> cũ), đếm ví mua / ví bán THẬT.
+         target=2500, resolve_router=40, log=None):
+    """Quét Swap trên pair (mới -> cũ), đếm SỐ VÍ KHÁC NHAU đã mua vs đã bán.
 
-    Dừng sớm ngay khi đã thấy >= `enough` ví bán khác nhau (chắc chắn bán được)
-    => token thật thoát rất nhanh; chỉ honeypot mới phải quét sâu.
+    Quét tới khi đủ `target` swap (hoặc hết cửa sổ) để ước lượng TỈ LỆ
+    ví-bán / ví-mua — đây mới là tín hiệu phân biệt honeypot:
+      - Honeypot (kể cả loại tinh vi dùng vài ví đặc quyền giả lập nhiều "lệnh
+        bán"): chỉ MỘT NHÚM ví bán được dù hàng trăm/nghìn ví mua => tỉ lệ ~0.
+      - Token thật: một phần đáng kể người mua cũng bán lại được => tỉ lệ cao.
+    Lệnh bán unwrap ra BNB có to=router => truy tx.from để lấy ví bán thật.
     """
     pair_l = pair.lower()
     buyers, sellers = set(), set()
@@ -53,7 +57,7 @@ def scan(pair, base_is_token0, head, lookback=130000, chunk=20000,
     router_txs = []
     b1 = head
     low = head - lookback
-    while b1 >= low and scanned < cap_logs:
+    while b1 >= low and scanned < target:
         b0 = max(low, b1 - chunk + 1)
         try:
             logs = rpcx.get_logs(pair, [SWAP], b0, b1, eps=[rpcx.NR, rpcx.PUB], tries=3)
@@ -79,49 +83,48 @@ def scan(pair, base_is_token0, head, lookback=130000, chunk=20000,
                 buys += 1
                 if to not in (_R, pair_l, ZERO):
                     buyers.add(to)
-        if len(sellers) >= enough:
-            break
         b1 = b0 - 1
     # Bán unwrap ra BNB => to=router. Truy tx.from để lấy ví bán thật.
-    if len(sellers) < enough and router_txs:
-        for txh in router_txs:
-            if not txh:
-                continue
-            try:
-                tx = rpcx.call("eth_getTransactionByHash", [txh])
-            except Exception:
-                continue
-            frm = ((tx or {}).get("from") or "").lower()
-            if frm and frm not in (_R, pair_l, ZERO):
-                sellers.add(frm)
-            if len(sellers) >= enough:
-                break
+    for txh in router_txs:
+        if not txh:
+            continue
+        try:
+            tx = rpcx.call("eth_getTransactionByHash", [txh])
+        except Exception:
+            continue
+        frm = ((tx or {}).get("from") or "").lower()
+        if frm and frm not in (_R, pair_l, ZERO):
+            sellers.add(frm)
+    nb, ns = len(buyers), len(sellers)
     return dict(buys=buys, sells=sells, scanned=scanned,
-                n_buyers=len(buyers), n_sellers=len(sellers),
+                n_buyers=nb, n_sellers=ns,
+                seller_ratio=round(ns / nb, 4) if nb else None,
                 sellers=sorted(sellers)[:8])
 
 
-def check(pair, base_is_token0, head=None, min_buys=8, log=None):
-    """Kết luận hành vi.
+def check(pair, base_is_token0, head=None, min_buys=8, ratio_floor=0.06, log=None):
+    """Kết luận hành vi dựa trên TỈ LỆ ví-bán / ví-mua.
 
-    pass=True  : >=2 ví khác nhau đã bán được  -> bán được thật
-    pass=False : nhiều người mua (>=min_buys) nhưng <=1 ví từng bán -> HONEYPOT
-    pass=None  : chưa đủ dữ liệu (token quá mới/ít giao dịch) -> để bên gọi quyết
+    pass=True  : tỉ lệ >= ratio_floor -> nhiều người mua cũng bán được (thật)
+    pass=False : đủ người mua (>=min_buys) nhưng tỉ lệ < ratio_floor
+                 -> chỉ nhúm ví đặc quyền bán được = HONEYPOT (kể cả loại tinh vi)
+    pass=None  : chưa đủ dữ liệu (ít người mua) -> để bên gọi quyết (fallback sim)
     """
     if head is None:
         head = rpcx.block_number()
     r = scan(pair, base_is_token0, head, log=log)
     r["min_buys"] = min_buys
-    nb, ns = r["n_buyers"], r["n_sellers"]
-    if ns >= 2:
-        r["pass"] = True
-        r["verdict"] = "sellable"
-    elif nb >= min_buys and ns <= 1:
-        r["pass"] = False
-        r["verdict"] = "honeypot_no_real_sellers"
-    else:
+    r["ratio_floor"] = ratio_floor
+    nb, ratio = r["n_buyers"], r["seller_ratio"]
+    if nb < min_buys:
         r["pass"] = None
         r["verdict"] = "insufficient_data"
+    elif ratio is not None and ratio >= ratio_floor:
+        r["pass"] = True
+        r["verdict"] = "sellable"
+    else:
+        r["pass"] = False
+        r["verdict"] = f"honeypot_low_sell_ratio({ratio})"
     return r
 
 

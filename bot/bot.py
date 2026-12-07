@@ -60,7 +60,8 @@ TZ7 = timezone(timedelta(hours=7))
 CFG = dict(
     variant="R1-fast-mempool",
     liq_min=200000.0, tax_eps=1e-6, xslip=0.005, sl=0.10, trail=0.15, maxhold=3 * 86400,
-    hp_min_buys=8,              # honeypot: cần >= bấy nhiêu ví MUA mà <=1 ví từng BÁN -> coi là honeypot
+    hp_min_buys=8,              # honeypot: chỉ xét khi có >= bấy nhiêu ví MUA (đủ dữ liệu)
+    hp_sell_ratio_floor=0.06,   # honeypot: ví-bán/ví-mua < 6% -> chỉ nhúm đặc quyền bán được
     exit_sell_floor=0.5,        # lúc thoát: router trả < 50% so AMM (tax động/rug) -> đánh dấu rug_exit
 
     gas=0.05, bank=150.0, cap=140.0, fee_reserve=10.0, sizes=[10.0, 15.0],
@@ -1072,7 +1073,8 @@ class Bot:
         # Nên ta nhìn sự thật đã settle on-chain: đã có bao nhiêu VÍ KHÁC NHAU bán được.
         try:
             bh = hpfilter.check(p, base_is_token0=not r["q_is0"],
-                                min_buys=CFG.get("hp_min_buys", 8), log=log)
+                                min_buys=CFG.get("hp_min_buys", 8),
+                                ratio_floor=CFG.get("hp_sell_ratio_floor", 0.06), log=log)
         except Exception as e:
             bh = dict(pass_=None, verdict="scan_error", err=str(e)[:120])
             bh["pass"] = None
