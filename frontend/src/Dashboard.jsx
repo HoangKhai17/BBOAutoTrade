@@ -239,10 +239,6 @@ function LiveClosed() {
   return <DataTable columns={columns} rows={rows} pageSize={12} />
 }
 
-const LiveStat = ({ label, value, sub, tone }) => (
-  <div className="card p-5 h-full flex flex-col justify-center"><div className="text-sm text-sub">{label}</div><div className={cx('mt-1.5 text-2xl font-semibold', tone || 'text-ink')}>{value}</div>{sub && <div className="text-xs text-mute mt-1">{sub}</div>}</div>
-)
-
 function LiveEquityCard() {
   const q = useApi('live-equity', '/api/live/equity', { refetchInterval: 20000 })
   const pts = q.data?.points || []
@@ -274,6 +270,8 @@ function LiveDashboard({ tab0 = 'open' }) {
   const lv = lvq.data || {}
   const book = lv.book
   const pnl = book?.realized_pnl ?? 0
+  const bankLive = lv.max_total_usd ?? 50
+  const liveBook = { size: lv.size_usd ?? 10, bank: bankLive, equity: bankLive + pnl, return_pct: bankLive ? pnl / bankLive : 0, pnl, win_rate: book?.win_rate ?? null, n_open: book?.open ?? 0 }
   const tabs = [
     { id: 'open', label: 'Vị thế Live đang mở', count: book?.open },
     { id: 'closed', label: 'Lệnh Live đã đóng', count: book?.n_closed },
@@ -287,6 +285,7 @@ function LiveDashboard({ tab0 = 'open' }) {
           <span className={cx('text-[11px] px-2 py-1 rounded-lg font-medium border', lv.dry_run ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-downbg text-down border-down/30')}>{lv.dry_run ? 'DRY-RUN · chưa gửi tx thật' : 'GỬI TX THẬT'}</span>
           {book?.locked && <span className="text-[11px] px-2 py-1 rounded-lg bg-downbg text-down border border-down/30">ĐÃ KHOÁ: {book.lock_reason}</span>}
           {book?.kill && !book?.locked && <span className="text-[11px] px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">KILL-SWITCH (.live_off)</span>}
+          <span className="text-xs text-mute">Lỗ hôm nay <b className={cx((book?.day_loss ?? 0) > 0 ? 'text-down' : 'text-ink')}>{usd(book?.day_loss ?? 0)}</b> · thua liên tiếp <b className="text-ink">{book?.consec_losses ?? 0}</b></span>
         </div>
         {lv.configured ? (lv.ok ? (
           <div className="text-sm text-sub flex items-center gap-x-6 gap-y-1 flex-wrap ml-auto">
@@ -298,11 +297,8 @@ function LiveDashboard({ tab0 = 'open' }) {
           <span className="text-sm text-mute ml-auto">Chưa gắn ví — đặt <span className="font-mono text-xs">R1_LIVE_PRIVATE_KEY</span> trong .env để xem số dư & giao dịch.</span>}
       </section>
       <div className="grid grid-cols-1 xl:grid-cols-dash gap-5 shrink-0 xl:h-dash min-w-0">
-        <div className="grid grid-cols-2 xl:grid-rows-2 gap-4 min-h-0 min-w-0">
-          <LiveStat label="PnL đã chốt" value={usd(pnl)} tone={pnl < 0 ? 'text-down' : 'text-up'} sub={`${book?.n_closed ?? 0} lệnh đã đóng`} />
-          <LiveStat label="Đang mở" value={book?.open ?? 0} sub="vị thế live" />
-          <LiveStat label="Lỗ hôm nay" value={usd(book?.day_loss ?? 0)} tone={(book?.day_loss ?? 0) > 0 ? 'text-down' : 'text-ink'} sub={book?.day || '—'} />
-          <LiveStat label="Thua liên tiếp" value={book?.consec_losses ?? 0} tone={(book?.consec_losses ?? 0) > 0 ? 'text-down' : 'text-ink'} sub="tự khoá khi chạm ngưỡng" />
+        <div className="grid grid-cols-1 gap-4 min-h-0 min-w-0">
+          <Kpi b={liveBook} />
         </div>
         <LiveEquityCard />
       </div>

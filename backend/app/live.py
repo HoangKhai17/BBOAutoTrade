@@ -39,7 +39,11 @@ def _book():
     except Exception:
         return None
     opn = st.get("open", []) or []
+    closed = st.get("closed", []) or []
+    wins = sum(1 for t in closed if (t.get("pnl") or 0) > 0)
     return {
+        "wins": wins,
+        "win_rate": (wins / len(closed)) if closed else None,
         "locked": bool(st.get("locked")),
         "lock_reason": st.get("lock_reason", ""),
         "kill": (settings.BOT_DATA_DIR / ".live_off").exists(),
@@ -114,6 +118,8 @@ def wallet_status():
         "enabled": bool(cfg.get("live_enabled")),
         "dry_run": bool(cfg.get("live_dry_run", True)),
         "quote": cfg.get("live_quote", "USDT"),
+        "size_usd": cfg.get("live_size_usd", 10.0),
+        "max_total_usd": cfg.get("live_max_total_usd", 50.0),
         "phase": "2 — executor dry-run (tính & ghi lệnh, chưa gửi tx thật)",
         "book": _book(),
     }
