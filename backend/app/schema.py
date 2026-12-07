@@ -25,6 +25,8 @@ GROUPS = [
 # key: (group, label, help, advanced, min, max, unit)
 META = {
     "entry_age_s": ("entry", "Tuổi token tối thiểu", "Chỉ vào lệnh khi cặp đã tồn tại ≥ thời gian này (tránh token mới toàn rác/honeypot). 3 ngày=259200, 5 ngày=432000, 7 ngày=604800.", False, 86400, 30 * 86400, "giây"),
+    "hp_min_buys": ("entry", "Honeypot — số ví mua tối thiểu", "Chỉ chấm honeypot khi cặp đã có ≥ số ví mua này (đủ dữ liệu để xét).", True, 1, 1000, "ví"),
+    "hp_sell_ratio_floor": ("entry", "Honeypot — tỉ lệ ví bán tối thiểu", "Tỉ lệ (ví bán / ví mua) dưới mức này ⇒ coi là honeypot và loại. 0.06 = 6%.", True, 0, 1, "pct"),
     "liq_min": ("entry", "Thanh khoản tối thiểu", "Thanh khoản phía quote tại swap đầu tiên sau mốc tuổi. Luật R1 gốc: $200k.", False, 0, 1e9, "usd"),
     "prefilter_liq": ("entry", "Lọc sơ bộ thanh khoản", "Cặp dưới ngưỡng này bị loại sớm, không kiểm tra sâu.", False, 0, 1e9, "usd"),
     "arm_liq": ("entry", "Ngưỡng arm (theo dõi nhanh)", "Cặp sắp tới 24h có thanh khoản ≥ mức này sẽ được subscribe Swap/Sync.", True, 0, 1e9, "usd"),
@@ -37,6 +39,7 @@ META = {
     "sl": ("exit", "Stop-loss", "Thoát khi giá trị bán ≤ −SL so với giá vào.", False, 0.01, 0.9, "pct"),
     "trail": ("exit", "Trailing stop", "Thoát khi giá giảm từ đỉnh quá mức này.", False, 0.01, 0.9, "pct"),
     "maxhold": ("exit", "Giữ tối đa", "3 ngày = 259200 giây.", False, 600, 30 * 86400, "giây"),
+    "exit_sell_floor": ("exit", "Ngưỡng bán được khi thoát (chống rug)", "Lúc thoát, nếu router thật trả < mức này so với giá AMM (tax động/rút LP) ⇒ đánh dấu rug_exit và ghi lỗ thật. 0.5 = 50%.", True, 0, 1, "pct"),
     "xslip": ("cost", "Trượt giá (slippage)", "Áp dụng mỗi chiều, cộng thêm tác động AMM.", False, 0, 0.2, "pct"),
     "gas": ("cost", "Gas mỗi tx", "Mua = 2 tx (gồm approve). Trừ vào quỹ phí.", False, 0, 10, "usd"),
     "fill_blocks": ("cost", "Khớp ở block N + …", "Mặc định khớp ở max(block kích hoạt, head) + 2.", True, 1, 10, "block"),
@@ -93,6 +96,8 @@ META = {
     "live_confirmations": ("live_exec", "Số block xác nhận", "Chờ bao nhiêu block coi như xong.", True, 0, 50, "block"),
     "live_approve_mode": ("live_exec", "Cách approve", "exact = đúng lượng · max = tối đa (tiện nhưng rủi ro hơn).", True, None, None, ""),
     "live_recheck_honeypot": ("live_exec", "Soi lại honeypot trước khi mua", "Kiểm tra honeypot ngay trước lệnh mua thật.", True, None, None, ""),
+    "live_canary": ("live_exec", "Canary — bán thử sau khi mua", "Sau khi mua THẬT, bán thử một phần nhỏ bằng chính ví bot để chắc bán được (bắt honeypot chặn ví mình). Revert ⇒ blacklist, không giữ vị thế.", False, None, None, ""),
+    "live_canary_frac": ("live_exec", "Canary — tỉ lệ bán thử", "Bán thử bao nhiêu phần vị thế vừa mua. 0.1 = 10%.", True, 0.01, 0.9, "pct"),
     "live_max_price_impact": ("live_exec", "Impact tối đa", "Bỏ lệnh nếu tác động giá vượt mức.", True, 0, 1, "pct"),
 }
 
