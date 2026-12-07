@@ -55,6 +55,7 @@ class LiveExec:
         self.trades_path = os.path.join(root, "live_trades.jsonl")
         self.equity_path = os.path.join(root, "live_equity.jsonl")
         self.killfile = os.path.join(root, ".live_off")
+        self.blacklist_path = os.path.join(root, "honeypot_blacklist.json")
         self.lk = threading.RLock()
         self.st = jload(self.state_path, None) or self._new()
         self._w3 = None
@@ -204,6 +205,61 @@ class LiveExec:
             self.log.warning(f"[LIVE] receipt wait failed {label} tx={txh}: {e!r}")
             return dict(dry=False, label=label, hash=txh, ok=None, gas=gas)
 
+    # ---------- honeypot blacklist (chia sẻ với paper qua cùng 1 file) ----------
+    def _blacklisted(self, addr):
+        try:
+            cur = self._jload(self.blacklist_path, []) or []
+            return addr.lower() in {(e.get("addr") if isinstance(e, dict) else e).lower() for e in cur}
+        except Exception:
+            return False
+
+    def _blacklist_add(self, addr, reason=""):
+        addr = addr.lower()
+        try:
+            cur = self._jload(self.blacklist_path, []) or []
+            if any((e.get("addr") if isinstance(e, dict) else e).lower() == addr for e in cur):
+                return
+            cur.append(dict(addr=addr, reason=str(reason)[:120], t=time.time(), t7=self._f7(time.time())))
+            self._jsave(self.blacklist_path, cur[-5000:])
+            self.log.warning(f"[LIVE][BLACKLIST] +{addr} ({reason})")
+        except Exception as e:
+            self.log.warning(f"[LIVE] blacklist add failed {e!r}")
+
+    # ---------- canary: bán thử THẬT ngay sau khi mua ----------
+    def _canary(self, ctx, base, quote, decimals, sym):
+        """Bắt honeypot 'blacklist theo ví' — loại cho người khác bán nhưng chặn
+        đúng ví vừa mua. Bán thử 1 phần nhỏ bằng CHÍNH ví bot; revert = honeypot.
+        Trả (ok, remaining_tokens, canary_amt_raw)."""
+        w3 = ctx["w3"]
+        try:
+            bal = self._balance_of(w3, base, ctx["addr"])
+        except Exception as e:
+            self.log.warning(f"[LIVE] canary {sym}: không đọc được balance ({e!r}) -> bỏ qua canary")
+            return True, None, 0              # không chắc -> không chặn; exit thật sẽ lộ
+        if bal <= 0:
+            self.log.warning(f"[LIVE] canary {sym}: MUA xong balance=0 -> honeypot")
+            return False, 0, 0
+        frac = max(0.01, min(0.9, float(self.g("live_canary_frac", 0.1))))
+        amt = max(1, int(bal * frac))
+        deadline = int(time.time()) + int(self.g("live_deadline_s", 60))
+        try:
+            if self._allowance(w3, base, ctx["addr"], C.ROUTER) < amt:
+                approve_amt = MAX_UINT if self.g("live_approve_mode") == "max" else amt
+                self._dispatch(ctx, f"APPROVE {base[:8]}… (canary {sym})", base,
+                               _approve_data(C.ROUTER, approve_amt), 0, 60000)
+        except Exception:
+            pass
+        res = self._dispatch(ctx, f"CANARY-SELL {sym} {frac * 100:.0f}%", C.ROUTER,
+                             _swap_data(amt, 1, [base, quote], ctx["addr"], deadline), 0, 350000)
+        ok = bool(res and res.get("ok"))
+        try:
+            remaining = self._balance_of(w3, base, ctx["addr"]) / 10 ** decimals
+        except Exception:
+            remaining = None
+        self.log.info(f"[LIVE] canary {sym}: {'BÁN ĐƯỢC' if ok else 'REVERT (honeypot)'} "
+                      f"(bán thử {frac * 100:.0f}%, còn lại ~{remaining})")
+        return ok, remaining, amt
+
     # ---------- entry ----------
     def try_buy(self, pair, r, meta, rq_raw, rt_raw, qu, mid, blk):
         if not self.active():
@@ -221,6 +277,8 @@ class LiveExec:
                 return self._skip(sym, f"max_total_usd (in_use=${in_use:.2f}+{size_usd})")
 
             quote, base = r["quote"], r["base"]
+            if self._blacklisted(base):
+                return self._skip(sym, "blacklisted honeypot")
             rq, rt = rq_raw / 1e18, rt_raw / 10 ** meta["decimals"]
             if rq <= 0 or rt <= 0 or qu is None or qu <= 0:
                 return self._skip(sym, "giá/thanh khoản không hợp lệ")
@@ -274,11 +332,41 @@ class LiveExec:
             if buy_res and buy_res.get("dry") is False and buy_res.get("ok") is False:
                 return self.log.warning(f"[LIVE] buy swap FAILED {sym}, not recording position")
 
+            # --- Canary: bán thử THẬT ngay để chắc ví mình bán được (chỉ khi gửi thật) ---
+            canary = None
+            if self._sending() and bool(self.g("live_canary", True)) and ctx:
+                cok, remaining, _camt = self._canary(ctx, base, quote, meta["decimals"], sym)
+                canary = dict(ok=cok, remaining=remaining)
+                if not cok:                     # honeypot theo ví -> coi như mất, không giữ vị thế mở
+                    self._blacklist_add(base, "canary_sell_revert")
+                    self.st["n_closed"] = int(self.st.get("n_closed", 0)) + 1
+                    self.st["realized_pnl"] = round(float(self.st.get("realized_pnl", 0.0)) - size_usd, 6)
+                    self.st["consec_losses"] = int(self.st.get("consec_losses", 0)) + 1
+                    self.st["day_loss"] = round(float(self.st.get("day_loss", 0.0)) + size_usd, 6)
+                    rec = dict(pair=pair, sym=sym, token=base, quote=quote, size_usd=size_usd,
+                               proceeds_usd=0.0, pnl=round(-size_usd, 4), reason="honeypot_canary",
+                               t_entry=time.time(), t_exit=time.time(), t_exit_7=self._f7(time.time()),
+                               hold_h=0.0, dry=False, buy_hash=(buy_res or {}).get("hash"))
+                    self.st.setdefault("closed", []).append(rec)
+                    self.st["closed"] = self.st["closed"][-200:]
+                    self.st["last_action"] = dict(t=time.time(), kind="canary_fail", sym=sym, dry=False)
+                    try:
+                        self._jappend(self.trades_path, rec)
+                    except Exception:
+                        pass
+                    self.log.warning(f"[LIVE] CANARY FAIL {sym}: ví KHÔNG bán được -> honeypot, "
+                                     f"mất ~${size_usd}, đã blacklist")
+                    self._check_autolock()
+                    self._save()
+                    return
+                if remaining and remaining > 0:
+                    expect_tokens = remaining   # giữ phần còn lại; định giá exit theo balance thật
+
             pos = dict(pair=pair, base=base, quote=quote, sym=sym, decimals=meta["decimals"],
                        q_is0=r["q_is0"], size_usd=size_usd, amount_in=amount_in, tokens=expect_tokens,
                        entry_mid=mid, entry_blk=blk, t_entry=time.time(), t_entry_7=self._f7(time.time()),
                        price_impact=round(impact, 4), dry=not self._sending(),
-                       buy_hash=(buy_res or {}).get("hash"))
+                       buy_hash=(buy_res or {}).get("hash"), canary=canary)
             self.st["open"].append(pos)
             self.st["last_action"] = dict(t=time.time(), kind="buy", sym=sym, dry=pos["dry"])
             self._save()

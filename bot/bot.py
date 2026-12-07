@@ -50,6 +50,8 @@ from wsclient import WS, WSClosed
 import mempool as MP
 from consumer import MempoolConsumer
 from live_exec import LiveExec
+import hpfilter
+import contract_scan
 
 # 1rpc.io measured ~1 s per call and ~6 blocks behind head: too slow/stale for block-pinned fills and fast checks.
 rpcx.CALL_EPS[:] = [u for u in rpcx.CALL_EPS if "1rpc.io" not in u]
@@ -58,6 +60,9 @@ TZ7 = timezone(timedelta(hours=7))
 CFG = dict(
     variant="R1-fast-mempool",
     liq_min=200000.0, tax_eps=1e-6, xslip=0.005, sl=0.10, trail=0.15, maxhold=3 * 86400,
+    hp_min_buys=8,              # honeypot: cần >= bấy nhiêu ví MUA mà <=1 ví từng BÁN -> coi là honeypot
+    exit_sell_floor=0.5,        # lúc thoát: router trả < 50% so AMM (tax động/rug) -> đánh dấu rug_exit
+
     gas=0.05, bank=150.0, cap=140.0, fee_reserve=10.0, sizes=[10.0, 15.0],
     prefilter_liq=100000.0,
     await_swap_max=48 * 3600,
@@ -115,6 +120,8 @@ CFG = dict(
     live_approve_mode="exact",  # exact | max
     live_recheck_honeypot=True, # re-run honeypot right before a real buy
     live_max_price_impact=0.15, # skip if price impact exceeds this
+    live_canary=True,           # sau khi MUA thật: bán thử 1 phần ngay để chắc ví mình BÁN được
+    live_canary_frac=0.1,       # bán thử bao nhiêu % vị thế (phần còn lại giữ lại)
 )
 CFG_DEFAULTS = json.loads(json.dumps(CFG))   # pristine copy (the web UI reads defaults from code, not from here)
 CFG_LOCKED = {"variant"}                     # never overridable
@@ -239,6 +246,7 @@ HEART = os.path.join(ROOT, "heartbeat.txt")
 TAXCACHE = os.path.join(ROOT, "deep_cache.json")
 LATLOG = os.path.join(ROOT, "latency.jsonl")
 TRADES = os.path.join(ROOT, "trades.jsonl")   # flat, append-only log of every closed trade (kept across resets)
+BLACKLIST = os.path.join(ROOT, "honeypot_blacklist.json")   # token honeypot/rug đã xác nhận -> không mua lại
 
 log = logging.getLogger("r1fast")
 log.setLevel(logging.INFO)
@@ -282,6 +290,24 @@ def jsave(p, obj):
 def jappend(p, obj):
     with open(p, "a") as f:
         f.write(json.dumps(obj, default=float) + "\n")
+
+
+def load_blacklist():
+    """Tập địa chỉ token đã xác nhận honeypot/rug — không bao giờ mua lại (paper lẫn live)."""
+    try:
+        return {(e.get("addr") if isinstance(e, dict) else e).lower() for e in (jload(BLACKLIST, []) or [])}
+    except Exception:
+        return set()
+
+
+def add_blacklist(addr, reason=""):
+    addr = addr.lower()
+    cur = jload(BLACKLIST, []) or []
+    if any((e.get("addr") if isinstance(e, dict) else e).lower() == addr for e in cur):
+        return
+    cur.append(dict(addr=addr, reason=str(reason)[:120], t=time.time(), t7=f7(time.time())))
+    jsave(BLACKLIST, cur[-5000:])
+    log.warning(f"[BLACKLIST] +{addr} ({reason})")
 
 
 def new_ledger(size):
@@ -1030,6 +1056,8 @@ class Bot:
     def honeypot(self, p, r, d, meta):
         out = dict(pass_=True)
         base = r["base"]
+        if base.lower() in load_blacklist():          # đã xác nhận honeypot/rug trước đó
+            return {"pass": False, "reason": "blacklisted", "behavioral": None, "contract": None}
         res = C.reserves_many([p])[p]
         rq, rt = (res[0], res[1]) if r["q_is0"] else (res[1], res[0])
         amt = max(1, rt // 1000)
@@ -1039,6 +1067,25 @@ class Bot:
             out["router_vs_amm"] = round(ro / mine, 6) if mine else None
         except Exception as e:
             out["router_err"] = str(e)[:120]
+        # --- Tiêu chí CHÍNH: hành vi bán THẬT on-chain (contract không giả được) ---
+        # Honeypot đời mới "né mô phỏng": qua mọi eth_call rồi chặn giao dịch thật.
+        # Nên ta nhìn sự thật đã settle on-chain: đã có bao nhiêu VÍ KHÁC NHAU bán được.
+        try:
+            bh = hpfilter.check(p, base_is_token0=not r["q_is0"],
+                                min_buys=CFG.get("hp_min_buys", 8), log=log)
+        except Exception as e:
+            bh = dict(pass_=None, verdict="scan_error", err=str(e)[:120])
+            bh["pass"] = None
+        out["behavioral"] = bh
+        # --- Quét bytecode: CHẶN CỨNG nếu proxy/upgradeable (logic có thể biến thành
+        # honeypot sau khi mua). Cờ mềm (blacklist/fee/mint...) chỉ ghi nhận để chấm điểm.
+        try:
+            cs = contract_scan.scan(base)
+        except Exception as e:
+            cs = dict(hard_block=False, reasons=[f"scan_err:{str(e)[:60]}"], flags={}, score=0)
+        out["contract"] = cs
+        # --- Phụ: mô phỏng transfer (chỉ bắt honeypot "cứng"; KHÔNG tin với loại né-sim).
+        # Chỉ dùng làm cứu cánh khi hành vi thiếu dữ liệu (token quá mới/ít giao dịch).
         dummy = "0x" + "%040x" % random.getrandbits(160)
         ok_b, why_b = C.sim_transfer(base, p, dummy, max(1, rt // 10000))
         out["buy_path"] = why_b if not ok_b else "ok"
@@ -1059,7 +1106,21 @@ class Bot:
             succ += ok
             holders.append(dict(h=h, ok=ok, why=why[:80]))
         out.update(sell_tested=tested, sell_ok=succ, holders=holders)
-        out["pass"] = not (tested > 0 and succ == 0)
+        sim_fail = (tested > 0 and succ == 0)
+        if cs.get("hard_block"):
+            out["pass"] = False                    # proxy/upgradeable -> logic có thể đổi thành honeypot
+            out["reason"] = "contract:" + ",".join(cs.get("reasons") or ["proxy"])
+            add_blacklist(base, out["reason"])
+        elif bh.get("pass") is False:
+            out["pass"] = False                    # hành vi: honeypot rõ ràng (không ai bán được)
+            out["reason"] = bh.get("verdict")
+            add_blacklist(base, "behavioral:" + str(bh.get("verdict")))
+        elif bh.get("pass") is True:
+            out["pass"] = True                     # có ví thật bán được = sự thật on-chain
+            out["reason"] = "behavioral_sellable"
+        else:
+            out["pass"] = not sim_fail             # thiếu dữ liệu hành vi -> dựa mô phỏng như cũ
+            out["reason"] = f"{bh.get('verdict')}+sim_{'fail' if sim_fail else 'ok'}"
         out.pop("pass_")
         return out
 
@@ -1748,7 +1809,25 @@ class Bot:
         L = self.st["ledgers"][key]
         rq, rt = self._rq_rt(x, rr)
         qu = self.qusd(x["quote"])
-        out = C.sell_quote(rq, rt, x["tokens"]) * (1.0 - CFG["xslip"]) * qu
+        amm_out = C.sell_quote(rq, rt, x["tokens"])
+        out = amm_out * (1.0 - CFG["xslip"]) * qu
+        # --- Re-check lúc THOÁT: tax bán động / rug / mất thanh khoản ---
+        # Router THẬT trả về bao nhiêu so với AMM lý tưởng (ratio): tax-0 => ~1;
+        # owner nâng tax bán => <1; honeypot bật sau / rút LP => router revert => 0.
+        # Định giá thoát theo output thật => thống kê không còn "lãi ảo" của token kẹt.
+        exit_ratio, exit_note = None, None
+        try:
+            router_out = C.amounts_out(x["tokens"], [x["base"], x["quote"]])[-1]
+            exit_ratio = (router_out / amm_out) if amm_out > 0 else None
+        except Exception as e:
+            exit_ratio, exit_note = 0.0, "router_revert:" + str(e)[:60]
+        if exit_ratio is not None:
+            exit_ratio = max(0.0, min(1.0, exit_ratio))
+            out *= exit_ratio
+        liq_at_exit = 2.0 * rq / 1e18 * qu
+        sellable_exit = exit_ratio is None or exit_ratio >= CFG.get("exit_sell_floor", 0.5)
+        if not sellable_exit:
+            why = f"{why}+rug_exit({exit_ratio:.2f})"
         self.take_gas(L, CFG["gas"])
         L["trade_cash"] += out
         now = t_exit or time.time()
@@ -1756,7 +1835,9 @@ class Bot:
         pnl = out - x["size"] - gas_used
         x.pop("exiting", None)
         tr = dict(x, t_exit=now, hist_exit=bool(t_exit), exit_mid=rq / rt * qu if rt else 0, proceeds=out, reason=why,
-                  gas_used=gas_used, pnl=pnl, ret=pnl / x["size"], hold_h=(now - x["t_entry"]) / 3600, exit_src=src)
+                  gas_used=gas_used, pnl=pnl, ret=pnl / x["size"], hold_h=(now - x["t_entry"]) / 3600, exit_src=src,
+                  exit_sell_ratio=(round(exit_ratio, 4) if exit_ratio is not None else None),
+                  liq_at_exit=round(liq_at_exit), sellable_exit=sellable_exit, exit_note=exit_note)
         L["open"] = [y for y in L["open"] if y is not x]
         L["closed"].append(tr)
         try:   # flat append-only trade log for analysis (survives ledger resets)
@@ -1766,7 +1847,8 @@ class Bot:
                 hold_h=round(tr["hold_h"], 4), entry_mid=x.get("entry_mid"), exit_mid=tr["exit_mid"], tokens=x.get("tokens"),
                 proceeds=round(out, 6), gas_used=round(gas_used, 6), pnl=round(pnl, 6), ret=round(tr["ret"], 6),
                 reason=why, exit_src=src, entry_path=x.get("entry_path"), entry_blk=x.get("entry_blk"),
-                liq_entry=x.get("liq_entry"), variant=CFG["variant"]))
+                liq_entry=x.get("liq_entry"), exit_sell_ratio=tr["exit_sell_ratio"],
+                liq_at_exit=tr["liq_at_exit"], sellable_exit=sellable_exit, variant=CFG["variant"]))
         except Exception as e:
             log.warning(f"trades.jsonl append failed {e!r}")
         log.info(f"[${key}] PAPER SELL {x['sym']} reason={why} proceeds=${out:.3f} pnl=${pnl:+.3f} "
