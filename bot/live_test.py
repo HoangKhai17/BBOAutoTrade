@@ -133,6 +133,7 @@ def main():
         return 0
 
     print("\n*** GỬI GIAO DỊCH THẬT — tiền thật trên BSC mainnet ***")
+    wbnb_before = bal(WBNB)                       # chỉ bán đúng phần WBNB vừa mua (bỏ qua WBNB có sẵn)
     nonce = w3.eth.get_transaction_count(addr, "pending")
 
     def send(label, to, data, gas_hint):
@@ -165,10 +166,10 @@ def main():
     if not send("BUY USDT->WBNB", ROUTER, _swap_data(amount_in, min_buy, [USDT, WBNB], addr, deadline), 300000):
         print("Mua thất bại, dừng."); return 1
 
-    wbnb = bal(WBNB)
-    print(f"\nWBNB nhận được: {wbnb / 1e18:.6f}")
+    wbnb = bal(WBNB) - wbnb_before                # chỉ phần vừa mua
+    print(f"\nWBNB mua được: {wbnb / 1e18:.6f}")
     if wbnb <= 0:
-        print("Không thấy WBNB để bán lại (kiểm tra tx mua)."); return 1
+        print("Không thấy WBNB vừa mua để bán lại (kiểm tra tx mua)."); return 1
     try:
         out_sell = C.amounts_out(wbnb, [WBNB, USDT])[-1]
     except Exception as e:
