@@ -1816,11 +1816,14 @@ class Bot:
         # owner nâng tax bán => <1; honeypot bật sau / rút LP => router revert => 0.
         # Định giá thoát theo output thật => thống kê không còn "lãi ảo" của token kẹt.
         exit_ratio, exit_note = None, None
-        try:
-            router_out = C.amounts_out(x["tokens"], [x["base"], x["quote"]])[-1]
-            exit_ratio = (router_out / amm_out) if amm_out > 0 else None
-        except Exception as e:
-            exit_ratio, exit_note = 0.0, "router_revert:" + str(e)[:60]
+        if x["base"].lower() in load_blacklist():      # honeypot đã xác nhận -> vốn kẹt, không bán được
+            exit_ratio, exit_note = 0.0, "honeypot_blacklisted"
+        else:
+            try:
+                router_out = C.amounts_out(x["tokens"], [x["base"], x["quote"]])[-1]
+                exit_ratio = (router_out / amm_out) if amm_out > 0 else None
+            except Exception as e:
+                exit_ratio, exit_note = 0.0, "router_revert:" + str(e)[:60]
         if exit_ratio is not None:
             exit_ratio = max(0.0, min(1.0, exit_ratio))
             out *= exit_ratio

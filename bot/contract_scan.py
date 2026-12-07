@@ -12,7 +12,6 @@ bảng dispatch (PUSH4) -> tìm chuỗi selector trong hex. Proxy: khe EIP-1967 
 mẫu EIP-1167 / opcode DELEGATECALL.
 """
 import rpcx
-from web3 import Web3
 
 # EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1)
 EIP1967_IMPL = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
@@ -21,10 +20,30 @@ EIP1967_BEACON = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b3513
 EIP1167 = "363d3d373d3d3d363d73"
 
 
+def _keccak(text):
+    """keccak256 của text -> hex không '0x'. Lazy, chịu được khi thiếu thư viện
+    (trả None -> bỏ dò selector; dò proxy qua storage-slot vẫn chạy, không cần keccak)."""
+    b = text.encode()
+    try:
+        from eth_hash.auto import keccak
+        return keccak(b).hex()
+    except Exception:
+        pass
+    try:
+        from Crypto.Hash import keccak as _k
+        return _k.new(digest_bits=256, data=b).hexdigest()
+    except Exception:
+        pass
+    try:
+        import sha3
+        return sha3.keccak_256(b).hexdigest()
+    except Exception:
+        return None
+
+
 def _sel(sig):
-    h = Web3.keccak(text=sig).hex()           # web3 ở đây trả hex KHÔNG có '0x'
-    h = h[2:] if h.startswith("0x") else h
-    return h[:8]                               # 4-byte selector
+    h = _keccak(sig)
+    return h[:8] if h else None               # 4-byte selector (None nếu không có keccak)
 
 
 # Cờ MỀM (ghi nhận, không chặn): các hàm owner hay dùng để gài sau khi launch.
@@ -45,11 +64,18 @@ SOFT = {
               "setMaxWalletAmount(uint256)", "setMaxTxPercent(uint256)"],
     "mint": ["mint(address,uint256)", "mint(uint256)"],
 }
-_SOFT_SEL = {cat: {_sel(s): s for s in sigs} for cat, sigs in SOFT.items()}
+_SOFT_SEL = None   # dựng lười ở lần scan đầu (cần keccak)
+
+
+def _soft_sel():
+    global _SOFT_SEL
+    if _SOFT_SEL is None:
+        _SOFT_SEL = {cat: {s4: s for s in sigs if (s4 := _sel(s))} for cat, sigs in SOFT.items()}
+    return _SOFT_SEL
 
 
 def get_code(token):
-    hx = rpcx.call("eth_getCode", [Web3.to_checksum_address(token), "latest"])
+    hx = rpcx.call("eth_getCode", [token, "latest"])      # rpcx thô chấp nhận địa chỉ thường
     return (hx or "0x")[2:].lower()
 
 
@@ -57,7 +83,7 @@ def is_proxy(token, code=None):
     """True nếu là proxy/upgradeable (EIP-1967 slot đặt, EIP-1167 clone)."""
     try:
         for slot in (EIP1967_IMPL, EIP1967_BEACON):
-            v = rpcx.call("eth_getStorageAt", [Web3.to_checksum_address(token), slot, "latest"])
+            v = rpcx.call("eth_getStorageAt", [token, slot, "latest"])
             if v and int(v, 16) != 0:
                 return True, "eip1967"
     except Exception:
@@ -85,7 +111,7 @@ def scan(token):
         out["hard_block"] = True
         out["reasons"].append(f"proxy_{pk}")
     found = {}
-    for cat, sels in _SOFT_SEL.items():
+    for cat, sels in _soft_sel().items():
         hit = [sig for sel, sig in sels.items() if sel in code]
         if hit:
             found[cat] = sorted(set(hit))
