@@ -11,7 +11,7 @@ LOCKED = {"variant"}
 
 # (id, short, title, desc, scope)  scope: chung = paper+live · paper = chỉ paper · live = chỉ live
 GROUPS = [
-    ("entry", "Vào lệnh", "Điều kiện vào lệnh (R1)", "Lọc token tại mốc 24 giờ sau khi cặp được tạo. Dùng chung cho paper & live.", "chung"),
+    ("entry", "Vào lệnh", "Điều kiện vào lệnh (R1)", "Lọc token tại mốc TUỔI tối thiểu sau khi cặp được tạo (mặc định 3 ngày). Dùng chung cho paper & live.", "chung"),
     ("exit", "Thoát lệnh", "Thoát lệnh", "Cắt lỗ, trailing stop và thời gian giữ tối đa. Dùng chung cho paper & live.", "chung"),
     ("cost", "Chi phí", "Chi phí & khớp lệnh (paper)", "Mô phỏng chi phí mỗi chiều mua/bán. Chỉ ảnh hưởng paper.", "paper"),
     ("books", "Vốn & size", "Vốn & kích thước lệnh (paper)", "Chỉ áp dụng khi tạo sổ paper mới (chưa có state.json).", "paper"),
@@ -24,7 +24,8 @@ GROUPS = [
 
 # key: (group, label, help, advanced, min, max, unit)
 META = {
-    "liq_min": ("entry", "Thanh khoản tối thiểu", "Thanh khoản phía quote tại swap đầu tiên sau 24h. Luật R1 gốc: $200k.", False, 0, 1e9, "usd"),
+    "entry_age_s": ("entry", "Tuổi token tối thiểu", "Chỉ vào lệnh khi cặp đã tồn tại ≥ thời gian này (tránh token mới toàn rác/honeypot). 3 ngày=259200, 5 ngày=432000, 7 ngày=604800.", False, 86400, 30 * 86400, "giây"),
+    "liq_min": ("entry", "Thanh khoản tối thiểu", "Thanh khoản phía quote tại swap đầu tiên sau mốc tuổi. Luật R1 gốc: $200k.", False, 0, 1e9, "usd"),
     "prefilter_liq": ("entry", "Lọc sơ bộ thanh khoản", "Cặp dưới ngưỡng này bị loại sớm, không kiểm tra sâu.", False, 0, 1e9, "usd"),
     "arm_liq": ("entry", "Ngưỡng arm (theo dõi nhanh)", "Cặp sắp tới 24h có thanh khoản ≥ mức này sẽ được subscribe Swap/Sync.", True, 0, 1e9, "usd"),
     "late_gate_liq": ("entry", "Ngưỡng thanh khoản cho check trễ", "Dùng khi bot kiểm tra muộn sau downtime.", True, 0, 1e9, "usd"),
