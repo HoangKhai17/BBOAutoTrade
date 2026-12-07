@@ -60,6 +60,7 @@ TZ7 = timezone(timedelta(hours=7))
 CFG = dict(
     variant="R1-fast-mempool",
     liq_min=200000.0, tax_eps=1e-6, xslip=0.005, sl=0.10, trail=0.15, maxhold=3 * 86400,
+    entry_age_s=3 * 86400,      # TUỔI token tối thiểu khi vào lệnh (mặc định 3 ngày; nâng nếu còn dính rác)
     hp_min_buys=8,              # honeypot: chỉ xét khi có >= bấy nhiêu ví MUA (đủ dữ liệu)
     hp_sell_ratio_floor=0.06,   # honeypot: ví-bán/ví-mua < 6% -> chỉ nhúm đặc quyền bán được
     exit_sell_floor=0.5,        # lúc thoát: router trả < 50% so AMM (tax động/rug) -> đánh dấu rug_exit
@@ -701,7 +702,7 @@ class Bot:
         with self.lk_pend:            # RLock: scan() already holds it; the WS thread takes it only here
             if pair in self.pending:
                 return "dup"
-            if now > cts + 86400 + CFG["late_skip"]:
+            if now > cts + CFG["entry_age_s"] + CFG["late_skip"]:
                 return "missed"
             self.pending[pair] = dict(base=base, quote=quote, q_is0=q0, cb=cb, cts=cts, st="wait")
             self.dirty_pending = True
@@ -805,7 +806,7 @@ class Bot:
         now = time.time()
         with self.lk_pend:
             cands = [p for p, r in self.pending.items() if not r.get("armed") and not r.get("arm_skip") and
-                     ((r["st"] == "wait" and 0 < r["cts"] + 86400 - now <= CFG["arm_ahead"]) or r["st"] == "await_swap")]
+                     ((r["st"] == "wait" and 0 < r["cts"] + CFG["entry_age_s"] - now <= CFG["arm_ahead"]) or r["st"] == "await_swap")]
         if not cands:
             return
         if self.bnb is None:
@@ -843,10 +844,10 @@ class Bot:
 
     # ---------- 2) 24h birthday checks (timer path, also fallback for the WS path) ----------
     def fast_owned(self, p, r, now):
-        return bool(r.get("armed")) and self.ws_ok() and now - (r["cts"] + 86400) < CFG["fast_owned_s"]
+        return bool(r.get("armed")) and self.ws_ok() and now - (r["cts"] + CFG["entry_age_s"]) < CFG["fast_owned_s"]
 
     def due_pairs(self, now):
-        return [p for p, r in self.pending.items() if r["st"] in ("wait", "await_swap") and now >= r["cts"] + 86400
+        return [p for p, r in self.pending.items() if r["st"] in ("wait", "await_swap") and now >= r["cts"] + CFG["entry_age_s"]
                 and now >= r.get("next", 0) and not self.fast_owned(p, r, now)]
 
     def check(self):
@@ -870,7 +871,7 @@ class Bot:
                     continue
                 rq = rr[0] if r["q_is0"] else rr[1]
                 liq_now = 2.0 * rq / 1e18 * self.qusd(r["quote"])
-                late = now - (r["cts"] + 86400) > CFG["hist_lag"] and r["st"] == "wait"
+                late = now - (r["cts"] + CFG["entry_age_s"]) > CFG["hist_lag"] and r["st"] == "wait"
                 if late:
                     r["late"] = True
                     self.cnt("late_checks_after_downtime")
@@ -933,7 +934,7 @@ class Bot:
     def deep_scan(self, p, head, expect_blk=None):
         """Incremental first-24h tax / first-post-24h-swap scan of pair logs up to `head` (same math as r1-paper)."""
         r = self.pending[p]
-        bday = r["cts"] + 86400
+        bday = r["cts"] + CFG["entry_age_s"]
         d = self.deep.get(p) or dict(scanned=r["cb"] - 1, last_sync=None, b_tax=[], s_tax=[], n_sw24=0,
                                      first_post=None, buyers=[])
         if head <= d["scanned"]:
@@ -1000,7 +1001,7 @@ class Bot:
 
     def deep_eval(self, p, head=None, expect_blk=None, trig=None):
         r = self.pending[p]
-        bday = r["cts"] + 86400
+        bday = r["cts"] + CFG["entry_age_s"]
         if head is None:
             head = rpcx.block_number()
         tm = {}
@@ -1109,11 +1110,10 @@ class Bot:
             holders.append(dict(h=h, ok=ok, why=why[:80]))
         out.update(sell_tested=tested, sell_ok=succ, holders=holders)
         sim_fail = (tested > 0 and succ == 0)
-        if cs.get("hard_block"):
-            out["pass"] = False                    # proxy/upgradeable -> logic có thể đổi thành honeypot
-            out["reason"] = "contract:" + ",".join(cs.get("reasons") or ["proxy"])
-            add_blacklist(base, out["reason"])
-        elif bh.get("pass") is False:
+        # LƯU Ý: proxy/upgradeable KHÔNG chặn cứng nữa — nhiều token thật (Binance-Peg
+        # USDC/DOGE/BTCB, OZ upgradeable) là proxy. Chỉ ghi nhận cs["hard_block"] làm cờ.
+        # Bộ lọc HÀNH VI (tỉ lệ bán) mới là cổng chính.
+        if bh.get("pass") is False:
             out["pass"] = False                    # hành vi: honeypot rõ ràng (không ai bán được)
             out["reason"] = bh.get("verdict")
             add_blacklist(base, "behavioral:" + str(bh.get("verdict")))
@@ -1159,7 +1159,7 @@ class Bot:
             r = self.pending.get(p)
             if not r or r["st"] not in ("wait", "await_swap"):
                 return
-            if bts < r["cts"] + 86400:
+            if bts < r["cts"] + CFG["entry_age_s"]:
                 return
             if r.get("trig_blk", 0) >= blk:
                 return
@@ -1685,7 +1685,7 @@ class Bot:
             r = self.pending.get(p)
             if not r or r["st"] not in ("wait", "await_swap") or not r.get("armed"):
                 return None
-            if t0 < r["cts"] + 86400 - CFG["mp_entry_early_s"]:
+            if t0 < r["cts"] + CFG["entry_age_s"] - CFG["mp_entry_early_s"]:
                 self.cnt("mp_pre_too_early")
                 return None
             pre = r.get("mp_pre")
@@ -1995,11 +1995,11 @@ class Bot:
                 evs = [json.loads(l) for l in f][-40:]
         except FileNotFoundError:
             pass
-        nxt = sorted(r["cts"] + 86400 for r in pend_vals if r["st"] == "wait" and r["cts"] + 86400 > now)
+        nxt = sorted(r["cts"] + CFG["entry_age_s"] for r in pend_vals if r["st"] == "wait" and r["cts"] + CFG["entry_age_s"] > now)
         dash = dict(
             schema_version=1, variant=CFG["variant"], updated_ts=int(now), updated_time_7=f7(now), timezone="UTC+7",
             bot_started_time_7=f7(self.st["created"]), mode="PAPER (no real trades)",
-            rule=dict(name="R1 nl200k_tr15_xs05", entry="PancakeSwap V2 pair at 24h age, quote liq >= $200k, buy/sell tax 0, sell-sim pass",
+            rule=dict(name="R1 nl200k_tr15_xs05", entry=f"PancakeSwap V2 pair at {CFG['entry_age_s']//86400}-day age, quote liq >= $200k, buy/sell tax 0, honeypot behavioral",
                       exit="stop -10%, trail 15% from peak, max hold 3 days", costs="0.25% fee + AMM impact + 0.5% slip each side, $0.05 gas/tx",
                       speed="WS Sync/Swap subscriptions; exits/entries decided on each event; fill at block trigger+2; "
                             "mempool: fill at N+1 when the triggering tx was seen pending before head N (and R1 confirms)"),
@@ -2081,7 +2081,7 @@ class Bot:
                     self.equity_snapshot()
                     self.last_eq = now
                     with self.lk_pend:
-                        nxt = sorted(r["cts"] + 86400 for r in self.pending.values() if r["st"] == "wait")
+                        nxt = sorted(r["cts"] + CFG["entry_age_s"] for r in self.pending.values() if r["st"] == "wait")
                     f = self.feed
                     log.info(f"status pending={len(self.pending)} next_birthday={f7(nxt[0]) if nxt else '-'} "
                              f"open={len(self.open_set)} armed={len(self.armed_set)} ws={f.endpoint} ok={self.ws_ok()} "
