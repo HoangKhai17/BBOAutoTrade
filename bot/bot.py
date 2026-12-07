@@ -90,6 +90,30 @@ CFG = dict(
     mp_entry_early_s=3.0,       # accept pending swaps up to 3 s before the 24h mark (block ts must still be >= 24h)
     mp_tracker_sse=False,       # optional: user's tracker SSE; only txs with from/input/gas/nonce are used
     mp_tracker_sse_url=None,
+    # ---- LIVE trading (real money). Rule/filter is SHARED with paper (entry/exit above); these are execution+risk only.
+    #      The private key is NEVER here — it is read from env R1_LIVE_PRIVATE_KEY. Executor added in a later phase. ----
+    live_enabled=False,         # master switch; off = paper only (unchanged)
+    live_dry_run=True,          # compute + log the tx but do NOT send it
+    live_quote="USDT",          # token spent to buy (USDT/WBNB/USDC/USD1/FDUSD)
+    live_size_usd=10.0,         # per-trade size
+    live_max_open=1,            # max concurrent live positions
+    live_max_total_usd=50.0,    # hard cap on total live capital in use
+    live_daily_loss_usd=20.0,   # daily loss beyond this auto-locks live
+    live_max_consec_losses=3,   # consecutive losing trades -> auto-lock
+    live_min_wallet_usd=15.0,   # stop opening if wallet value below this
+    live_min_gas_bnb=0.01,      # always keep this much BNB for gas
+    live_rpc="https://bsc-dataseed.binance.org",   # RPC used to send live tx
+    live_slippage=0.01,         # buy amountOutMin slippage
+    live_sell_slippage=0.02,    # sell amountOutMin slippage
+    live_max_gas_gwei=5.0,      # do not send if gas price above this
+    live_priority_gwei=1.0,     # priority fee (tip)
+    live_gas_limit=0,           # 0 = estimate
+    live_deadline_s=60,         # swap deadline
+    live_tx_timeout_s=90,       # max wait for receipt
+    live_confirmations=1,       # blocks to wait as confirmed
+    live_approve_mode="exact",  # exact | max
+    live_recheck_honeypot=True, # re-run honeypot right before a real buy
+    live_max_price_impact=0.15, # skip if price impact exceeds this
 )
 CFG_DEFAULTS = json.loads(json.dumps(CFG))   # pristine copy (the web UI reads defaults from code, not from here)
 CFG_LOCKED = {"variant"}                     # never overridable

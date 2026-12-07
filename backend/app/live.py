@@ -1,0 +1,77 @@
+"""LIVE wallet — read-only (Phase 1).
+
+Derives the wallet address from R1_LIVE_PRIVATE_KEY (env only) and reads BNB + quote-token balances.
+It NEVER returns, logs, or transmits the private key. No trading happens here — the executor is a later phase.
+web3 is imported lazily so the backend still runs if web3 is not installed yet.
+"""
+import time
+
+from . import settings
+
+# quote tokens on BSC (all 18 decimals)
+QUOTES = {
+    "USDT": "0x55d398326f99059ff775485246999027b3197955",
+    "USDC": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+    "USD1": "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d",
+    "FDUSD": "0xc5f0f7b66764f6ec8c8dff7ba683102295e16409",
+    "WBNB": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+}
+_BALANCEOF = "0x70a08231"   # balanceOf(address) selector
+_cache = {"t": 0.0, "data": None}
+_CACHE_S = 15
+
+
+def _cfg():
+    from .schema import current_values
+    try:
+        return current_values()
+    except Exception:
+        return {}
+
+
+def _address():
+    from eth_account import Account
+    return Account.from_key(settings.LIVE_PRIVATE_KEY).address
+
+
+def wallet_status():
+    """Return a safe status dict for the UI. Never includes the key."""
+    cfg = _cfg()
+    base = {
+        "configured": bool(settings.LIVE_PRIVATE_KEY),
+        "enabled": bool(cfg.get("live_enabled")),
+        "dry_run": bool(cfg.get("live_dry_run", True)),
+        "quote": cfg.get("live_quote", "USDT"),
+        "phase": "1 — chỉ xem số dư (chưa giao dịch)",
+    }
+    if not settings.LIVE_PRIVATE_KEY:
+        return {**base, "ok": False, "reason": "Chưa cấu hình R1_LIVE_PRIVATE_KEY trong .env"}
+    now = time.time()
+    if _cache["data"] and now - _cache["t"] < _CACHE_S:
+        return {**_cache["data"], **base}   # refresh cheap config flags, cache the RPC reads
+    try:
+        from web3 import Web3
+    except ImportError:
+        return {**base, "ok": False, "reason": "Chưa cài web3 (pip install web3)"}
+    try:
+        addr = _address()
+    except Exception as e:
+        return {**base, "ok": False, "reason": f"Private key không hợp lệ ({type(e).__name__})"}
+    rpc = cfg.get("live_rpc") or "https://bsc-dataseed.binance.org"
+    out = {**base, "address": addr, "rpc": rpc}
+    try:
+        w3 = Web3(Web3.HTTPProvider(rpc, request_kwargs={"timeout": 8}))
+        out["block"] = int(w3.eth.block_number)
+        out["bnb"] = round(int(w3.eth.get_balance(addr)) / 1e18, 6)
+        qsym = base["quote"] if base["quote"] in QUOTES else "USDT"
+        token = QUOTES[qsym]
+        data = _BALANCEOF + addr[2:].lower().rjust(64, "0")
+        raw = w3.eth.call({"to": Web3.to_checksum_address(token), "data": data})
+        out["quote_symbol"] = qsym
+        out["quote_balance"] = round(int.from_bytes(bytes(raw), "big") / 1e18, 4)
+        out["ok"] = True
+    except Exception as e:
+        out["ok"] = False
+        out["reason"] = f"Không đọc được số dư từ RPC ({type(e).__name__})"
+    _cache.update(t=now, data=out)
+    return out

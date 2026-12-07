@@ -13,6 +13,7 @@ const toValue = (it, d) => {
   return d
 }
 const UNIT = { usd: 'USD', 'giây': 'giây', block: 'block' }
+const SCOPE_CLS = { chung: 'bg-bg text-mute', paper: 'bg-accentbg text-accent', live: 'bg-downbg text-down' }
 const defTxt = it => it.secret ? 'xem mã nguồn' : it.type === 'bool' ? (it.default ? 'bật' : 'tắt') : Array.isArray(it.default) ? it.default.join(', ') : it.unit === 'pct' ? `${it.default} (${+(it.default * 100).toFixed(2)}%)` : it.default == null ? 'trống' : typeof it.default === 'object' ? JSON.stringify(it.default) : String(it.default)
 
 function Sw({ on, set }) {
@@ -79,7 +80,11 @@ export default function Config() {
             const n = items.filter(it => it.group === x.id && dirtyKeys.includes(it.key)).length
             const ov = items.filter(it => it.group === x.id && it.overridden).length
             return <button key={x.id} onClick={() => setGi(i)} className={cx('shrink-0 md:w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition flex items-center gap-2 md:justify-between whitespace-nowrap', i === gi ? 'bg-accentbg text-accent shadow-[0_1px_2px_rgba(79,70,229,.2)]' : 'text-sub hover:bg-bg')}>
-              {x.short}{n ? <span className="w-2 h-2 rounded-full bg-accent" title={`${n} thay đổi chưa lưu`} /> : ov ? <span className="text-[11px] text-mute font-normal" title="Số thông số đang khác mặc định">{ov}</span> : null}</button>
+              <span className="truncate">{x.short}</span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                {x.scope && <span className={cx('text-[9px] leading-none px-1 py-0.5 rounded font-normal', SCOPE_CLS[x.scope] || 'bg-bg text-mute')}>{x.scope}</span>}
+                {n ? <span className="w-2 h-2 rounded-full bg-accent" title={`${n} thay đổi chưa lưu`} /> : ov ? <span className="text-[11px] text-mute font-normal" title="Số thông số đang khác mặc định">{ov}</span> : null}
+              </span></button>
           })}
         </nav>
         <section className="card flex flex-col md:min-h-0 md:overflow-hidden">

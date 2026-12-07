@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import auth, botfiles, control, schema, settings
+from . import auth, botfiles, control, live, schema, settings
 
 
 @asynccontextmanager
@@ -96,6 +96,11 @@ def pending(user: str = U):
 @app.get("/api/mempool")
 def mempool(user: str = U):
     return botfiles.mempool()
+
+
+@app.get("/api/live")
+def live_wallet(user: str = U):
+    return live.wallet_status()
 
 
 @app.get("/api/audit")

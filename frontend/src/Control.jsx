@@ -53,6 +53,7 @@ export default function Control() {
   const qc = useQueryClient()
   const { data: s } = useApi('status', '/api/status', { refetchInterval: 10000 })
   const { data: cfg } = useApi('config', '/api/config')
+  const { data: lv } = useApi('live', '/api/live', { refetchInterval: 20000 })
   const bank = cfg?.items?.find(i => i.key === 'bank')?.value
   const [confirm, setConfirm] = useState(null), [busy, setBusy] = useState(null), [toast, setToast] = useState(null)
   const [typed, setTyped] = useState(''), [report, setReport] = useState(null)
@@ -105,11 +106,20 @@ export default function Control() {
       </section>
 
       <div className="flex flex-col gap-6">
-        <section className="card p-6 flex-1 flex flex-col justify-between">
-          <div><h3 className="text-base font-semibold">Chế độ giao dịch</h3><p className="text-sm text-mute mt-1">Chỉ giao dịch giả, không dùng tiền thật.</p></div>
-          <div className="mt-4 flex p-1 bg-bg rounded-xl border border-line text-sm font-medium self-start">
+        <section className="card p-6 flex flex-col gap-4">
+          <div><h3 className="text-base font-semibold">Chế độ giao dịch</h3><p className="text-sm text-mute mt-1">Paper: giao dịch giả. Live: tiền thật (đang phát triển — GĐ1).</p></div>
+          <div className="flex p-1 bg-bg rounded-xl border border-line text-sm font-medium self-start">
             <span className="px-5 py-2 rounded-lg bg-white shadow-[0_1px_2px_rgba(20,26,46,.12),0_4px_8px_rgba(20,26,46,.08)] text-accent">Paper</span>
-            <span className="px-5 py-2 text-mute flex items-center gap-2 cursor-not-allowed" title="Chế độ live chưa được mở">🔒 Live <span className="text-[11px] font-normal">chưa mở</span></span>
+            <span className={cx('px-5 py-2 rounded-lg flex items-center gap-2', lv?.enabled ? 'text-down' : 'text-mute')}>Live <span className="text-[11px] font-normal">{lv?.enabled ? 'đang bật' : 'đang tắt'}</span></span>
+          </div>
+          <div className="rounded-xl border border-line bg-bg/60 p-3 text-sm">
+            <div className="flex items-center justify-between"><span className="font-medium">Ví Live</span><span className="text-[11px] text-mute">{lv?.phase || '—'}</span></div>
+            {!lv?.configured ? <div className="mt-1 text-xs text-mute">{lv?.reason || 'Chưa cấu hình ví live (R1_LIVE_PRIVATE_KEY trong .env).'}</div> :
+              lv.ok ? <>
+                <div className="mt-1 font-mono text-xs break-all text-sub">{lv.address}</div>
+                <div className="mt-1 text-sub">BNB <b className="text-ink">{lv.bnb}</b> · {lv.quote_symbol} <b className="text-ink">{lv.quote_balance}</b></div>
+                <div className="mt-2"><span className={cx('text-[11px] px-1.5 py-0.5 rounded', lv.dry_run ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-downbg text-down border border-down/30')}>{lv.dry_run ? 'DRY-RUN (chưa gửi tx)' : 'GỬI TX THẬT'}</span></div>
+              </> : <div className="mt-1 text-xs text-down">{lv.reason}</div>}
           </div>
         </section>
         <section className="card p-6 flex items-center justify-between gap-4">

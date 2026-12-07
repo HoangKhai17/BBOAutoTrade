@@ -41,6 +41,8 @@ DATA_DIR = Path(os.environ.get("R1_DATA_DIR", BACKEND_DIR / "data")).resolve()  
 WEB_DIR = Path(os.environ.get("R1_WEB_DIR", PROJECT_DIR / "frontend" / "web-static")).resolve()
 BOT_AUTOSTART = _bool("R1_BOT_AUTOSTART", False)       # start the bot when the backend boots (unless stopped by user)
 PYTHON_BIN = os.environ.get("R1_PYTHON", "python3")
+# LIVE: only the secret lives in .env; all other live params are in the Config tab (config.json).
+LIVE_PRIVATE_KEY = os.environ.get("R1_LIVE_PRIVATE_KEY", "").strip()   # dedicated hot-wallet key (chmod 600); never sent to UI/logged
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 BOT_DATA_DIR.mkdir(parents=True, exist_ok=True)

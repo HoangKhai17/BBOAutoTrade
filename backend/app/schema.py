@@ -9,14 +9,17 @@ CONFIG = settings.BOT_DATA_DIR / "config.json"          # the bot reads override
 BACKUPS = settings.BOT_DATA_DIR / "config_backups"
 LOCKED = {"variant"}
 
+# (id, short, title, desc, scope)  scope: chung = paper+live · paper = chỉ paper · live = chỉ live
 GROUPS = [
-    ("entry", "Vào lệnh", "Điều kiện vào lệnh (R1)", "Lọc token tại mốc 24 giờ sau khi cặp được tạo."),
-    ("exit", "Thoát lệnh", "Thoát lệnh", "Cắt lỗ, trailing stop và thời gian giữ tối đa."),
-    ("cost", "Chi phí", "Chi phí & khớp lệnh (paper)", "Mô phỏng chi phí mỗi chiều mua/bán."),
-    ("books", "Vốn & size", "Vốn & kích thước lệnh", "Chỉ áp dụng khi tạo sổ mới (chưa có state.json)."),
-    ("mempool", "Mempool", "Mempool", "Chỉ đổi block khớp giá (N+1 thay vì N+2), không đổi tín hiệu."),
-    ("scan", "Quét cặp mới", "Quét cặp mới & vòng lặp", "Phát hiện PairCreated qua WS, HTTP làm dự phòng."),
-    ("endpoints", "Endpoint", "Endpoint & watchdog", "WebSocket, mempool và ngưỡng phát hiện treo."),
+    ("entry", "Vào lệnh", "Điều kiện vào lệnh (R1)", "Lọc token tại mốc 24 giờ sau khi cặp được tạo. Dùng chung cho paper & live.", "chung"),
+    ("exit", "Thoát lệnh", "Thoát lệnh", "Cắt lỗ, trailing stop và thời gian giữ tối đa. Dùng chung cho paper & live.", "chung"),
+    ("cost", "Chi phí", "Chi phí & khớp lệnh (paper)", "Mô phỏng chi phí mỗi chiều mua/bán. Chỉ ảnh hưởng paper.", "paper"),
+    ("books", "Vốn & size", "Vốn & kích thước lệnh (paper)", "Chỉ áp dụng khi tạo sổ paper mới (chưa có state.json).", "paper"),
+    ("mempool", "Mempool", "Mempool", "Chỉ đổi block khớp giá (N+1 thay vì N+2), không đổi tín hiệu. Dùng chung.", "chung"),
+    ("scan", "Quét cặp mới", "Quét cặp mới & vòng lặp", "Phát hiện PairCreated qua WS, HTTP làm dự phòng. Dùng chung.", "chung"),
+    ("endpoints", "Endpoint", "Endpoint & watchdog", "WebSocket, mempool và ngưỡng phát hiện treo. Dùng chung.", "chung"),
+    ("live_risk", "Live — Vốn & rủi ro", "Live: vốn & rủi ro (tiền thật)", "Chỉ áp dụng cho giao dịch LIVE. Private key đặt ở .env, không ở đây.", "live"),
+    ("live_exec", "Live — Gas & thực thi", "Live: gas & thực thi (tiền thật)", "Cách gửi giao dịch thật: RPC, slippage, gas, approve.", "live"),
 ]
 
 # key: (group, label, help, advanced, min, max, unit)
@@ -66,6 +69,30 @@ META = {
     "op_timeout": ("endpoints", "Timeout từng tác vụ", "Giây cho scan/check/deep/dash/arm.", True, 1, 3600, "giây"),
     "stall_exit": ("endpoints", "Thoát nếu treo", "Supervisor sẽ khởi động lại bot.", True, 30, 3600, "giây"),
     "worker_stall_exit": ("endpoints", "Thoát nếu worker treo", "", True, 30, 3600, "giây"),
+    # ---- Live — Vốn & rủi ro ----
+    "live_enabled": ("live_risk", "Bật chế độ Live", "Cho phép giao dịch THẬT. Tắt = chỉ chạy paper.", False, None, None, ""),
+    "live_dry_run": ("live_risk", "Chạy thử (dry-run)", "Tính toán + ghi log giao dịch nhưng KHÔNG gửi tx thật.", False, None, None, ""),
+    "live_quote": ("live_risk", "Token mua bằng", "Token bỏ ra để mua: USDT / WBNB / USDC / USD1 / FDUSD.", False, None, None, ""),
+    "live_size_usd": ("live_risk", "Tiền mỗi lệnh", "Số USD cho mỗi lệnh live.", False, 0, 1e6, "usd"),
+    "live_max_open": ("live_risk", "Vị thế mở tối đa", "Số vị thế live mở cùng lúc.", False, 0, 100, ""),
+    "live_max_total_usd": ("live_risk", "Tổng vốn tối đa", "Trần tổng tiền live được dùng.", False, 0, 1e7, "usd"),
+    "live_daily_loss_usd": ("live_risk", "Chặn lỗ/ngày", "Lỗ trong ngày vượt mức này → tự khoá live.", False, 0, 1e7, "usd"),
+    "live_max_consec_losses": ("live_risk", "Lỗ liên tiếp tối đa", "Số lệnh lỗ liên tiếp → tự khoá live.", True, 0, 100, ""),
+    "live_min_wallet_usd": ("live_risk", "Số dư ví tối thiểu", "Ví dưới mức này thì ngừng vào lệnh mới.", True, 0, 1e7, "usd"),
+    "live_min_gas_bnb": ("live_risk", "BNB giữ cho gas", "Luôn giữ tối thiểu lượng BNB này cho phí gas.", True, 0, 100, ""),
+    # ---- Live — Gas & thực thi ----
+    "live_rpc": ("live_exec", "RPC gửi giao dịch", "Endpoint dùng để gửi tx live.", False, None, None, "url"),
+    "live_slippage": ("live_exec", "Trượt giá khi mua", "Dùng tính amountOutMin khi mua.", False, 0, 0.5, "pct"),
+    "live_sell_slippage": ("live_exec", "Trượt giá khi bán", "Dùng tính amountOutMin khi bán.", True, 0, 0.5, "pct"),
+    "live_max_gas_gwei": ("live_exec", "Trần gas (gwei)", "Không gửi tx nếu gas price vượt mức này.", False, 0, 1000, ""),
+    "live_priority_gwei": ("live_exec", "Tip/priority (gwei)", "Priority fee cho tx.", True, 0, 1000, ""),
+    "live_gas_limit": ("live_exec", "Gas limit", "0 = tự ước lượng.", True, 0, 5000000, ""),
+    "live_deadline_s": ("live_exec", "Hạn giao dịch", "Deadline cho swap.", True, 1, 3600, "giây"),
+    "live_tx_timeout_s": ("live_exec", "Chờ receipt tối đa", "Thời gian chờ xác nhận tx.", True, 1, 600, "giây"),
+    "live_confirmations": ("live_exec", "Số block xác nhận", "Chờ bao nhiêu block coi như xong.", True, 0, 50, "block"),
+    "live_approve_mode": ("live_exec", "Cách approve", "exact = đúng lượng · max = tối đa (tiện nhưng rủi ro hơn).", True, None, None, ""),
+    "live_recheck_honeypot": ("live_exec", "Soi lại honeypot trước khi mua", "Kiểm tra honeypot ngay trước lệnh mua thật.", True, None, None, ""),
+    "live_max_price_impact": ("live_exec", "Impact tối đa", "Bỏ lệnh nếu tác động giá vượt mức.", True, 0, 1, "pct"),
 }
 
 _cache = {"mtime": None, "defaults": None}
@@ -211,7 +238,7 @@ def schema():
         items.append(dict(key=k, group=g, label=label, help=help_, advanced=adv, min=lo, max=hi, unit=unit,
                           type=type_of(dv), default=masked(k, dv), value=masked(k, cur[k]),
                           secret=is_secret_key(k), restart=True, overridden=k in overrides()))
-    return dict(groups=[dict(id=a, short=b, title=c, desc=e) for a, b, c, e in GROUPS], items=items,
+    return dict(groups=[dict(id=a, short=b, title=c, desc=e, scope=f) for a, b, c, e, f in GROUPS], items=items,
                 config_mtime=config_mtime())
 
 
