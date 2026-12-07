@@ -83,6 +83,29 @@ def trades(limit=200):
     return list(reversed(out))[:limit]
 
 
+def equity(hours=None):
+    """Live equity points (realized PnL over time) from live_equity.jsonl."""
+    p = settings.BOT_DATA_DIR / "live_equity.jsonl"
+    pts = []
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    o = json.loads(line)
+                    pts.append({"t": o["t"], "eq": o.get("eq", {})})
+                except Exception:
+                    pass
+    except Exception:
+        return []
+    if hours:
+        cut = time.time() - hours * 3600
+        pts = [x for x in pts if x["t"] >= cut]
+    return pts
+
+
 def wallet_status():
     """Return a safe status dict for the UI. Never includes the key."""
     cfg = _cfg()

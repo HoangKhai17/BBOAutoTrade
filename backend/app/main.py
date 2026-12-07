@@ -108,6 +108,11 @@ def live_trades(limit: int = 200, user: str = U):
     return {"closed": live.trades(limit)}
 
 
+@app.get("/api/live/equity")
+def live_equity(hours: float | None = None, user: str = U):
+    return {"points": live.equity(hours)}
+
+
 @app.get("/api/audit")
 def audit(user: str = U):
     return {"items": control.audit_tail(30)}

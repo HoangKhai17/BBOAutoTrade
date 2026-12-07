@@ -1785,6 +1785,11 @@ class Bot:
                 rec[key] = dict(cash=round(L["trade_cash"], 4), fee=round(L["fee_cash"], 4), open=len(L["open"]),
                                 equity_mtm=round(L["trade_cash"] + L["fee_cash"] + mtm, 4))
         jappend(EQUITY, rec)
+        if self.live.g("live_enabled"):   # parallel live equity curve (realized PnL over time)
+            try:
+                self.live.snapshot_equity()
+            except Exception as e:
+                log.warning(f"[LIVE] equity snapshot failed {e!r}")
 
     # ---------- dashboard export ----------
     def latency_block(self):

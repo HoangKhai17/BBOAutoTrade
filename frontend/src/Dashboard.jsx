@@ -240,46 +240,79 @@ function LiveClosed() {
 }
 
 const LiveStat = ({ label, value, sub, tone }) => (
-  <div className="card p-5"><div className="text-sm text-sub">{label}</div><div className={cx('mt-1.5 text-2xl font-semibold', tone || 'text-ink')}>{value}</div>{sub && <div className="text-xs text-mute mt-1">{sub}</div>}</div>
+  <div className="card p-5 h-full flex flex-col justify-center"><div className="text-sm text-sub">{label}</div><div className={cx('mt-1.5 text-2xl font-semibold', tone || 'text-ink')}>{value}</div>{sub && <div className="text-xs text-mute mt-1">{sub}</div>}</div>
 )
+
+function LiveEquityCard() {
+  const q = useApi('live-equity', '/api/live/equity', { refetchInterval: 20000 })
+  const pts = q.data?.points || []
+  const last = pts[pts.length - 1]
+  return (
+    <section className="card flex flex-col h-full min-h-0 min-w-0">
+      <div className="flex items-center justify-between px-6 pt-4 pb-1 flex-wrap gap-y-1">
+        <h2 className="text-base font-semibold">Equity Live <span className="text-xs font-normal text-mute">· PnL luỹ kế</span></h2>
+        {last && <div className="text-xs text-sub flex items-center gap-3">
+          <span><i className="inline-block w-3 h-0.5 mr-1.5 align-middle" style={{ background: seriesColor(0) }} />PnL <b className={cx('ml-1', (last.eq.Live ?? 0) < 0 ? 'text-down' : 'text-up')}>{usd(last.eq.Live)}</b></span>
+          <span className="text-mute">{fmtTime(last.t)} (UTC+7)</span>
+        </div>}
+      </div>
+      <div className="px-4 pb-4 flex-1 min-h-[160px] min-w-0">
+        {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={q.refetch} /> :
+          pts.length < 2 ? <Empty title="Chưa đủ dữ liệu equity Live" icon="↗">Bot ghi equity Live định kỳ khi Live bật. Đường sẽ hiện sau vài lần ghi.</Empty> :
+            <Chart points={pts} keys={['Live']} bank={0} />}
+      </div>
+    </section>
+  )
+}
 
 function LiveDashboard({ tab0 = 'open' }) {
   const lvq = useApi('live', '/api/live', { refetchInterval: 15000 })
-  const [tab, setTab] = useState(tab0 === 'closed' ? 'closed' : 'open')
+  const pend = useApi('pending', '/api/pending', { refetchInterval: 15000 })
+  const [tab, setTab] = useState(tab0)
   if (lvq.isLoading) return <div className="card h-full"><Loading label="Đang tải dữ liệu Live…" /></div>
   if (lvq.error) return <div className="card h-full"><ErrorBox error={lvq.error} onRetry={lvq.refetch} /></div>
   const lv = lvq.data || {}
   const book = lv.book
   const pnl = book?.realized_pnl ?? 0
-  const tabs = [{ id: 'open', label: 'Vị thế Live đang mở', count: book?.open }, { id: 'closed', label: 'Lệnh Live đã đóng', count: book?.n_closed }]
+  const tabs = [
+    { id: 'open', label: 'Vị thế Live đang mở', count: book?.open },
+    { id: 'closed', label: 'Lệnh Live đã đóng', count: book?.n_closed },
+    { id: 'pending', label: 'Chờ mốc 24h', count: pend.data ? pend.data.counts.wait + pend.data.counts.await_swap : undefined },
+    { id: 'mempool', label: 'Mempool' },
+  ]
   return (
     <div className="md:h-full md:min-h-0 flex flex-col gap-5 min-w-0 overflow-x-hidden">
-      <section className={cx('card p-5 flex flex-wrap items-center gap-x-8 gap-y-3', !lv.dry_run && lv.enabled && 'border-down/40')}>
+      <section className={cx('card px-5 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 shrink-0', !lv.dry_run && lv.enabled && 'border-down/40')}>
         <div className="flex items-center gap-2 flex-wrap">
           <span className={cx('text-[11px] px-2 py-1 rounded-lg font-medium border', lv.dry_run ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-downbg text-down border-down/30')}>{lv.dry_run ? 'DRY-RUN · chưa gửi tx thật' : 'GỬI TX THẬT'}</span>
           {book?.locked && <span className="text-[11px] px-2 py-1 rounded-lg bg-downbg text-down border border-down/30">ĐÃ KHOÁ: {book.lock_reason}</span>}
           {book?.kill && !book?.locked && <span className="text-[11px] px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">KILL-SWITCH (.live_off)</span>}
         </div>
         {lv.configured ? (lv.ok ? (
-          <div className="text-sm text-sub flex items-center gap-x-6 gap-y-1 flex-wrap">
+          <div className="text-sm text-sub flex items-center gap-x-6 gap-y-1 flex-wrap ml-auto">
             <span>Ví <Addr a={lv.address} /></span>
             <span>BNB <b className="text-ink">{lv.bnb}</b></span>
             <span>{lv.quote_symbol} <b className="text-ink">{lv.quote_balance}</b></span>
           </div>
-        ) : <span className="text-sm text-down">{lv.reason}</span>) :
-          <span className="text-sm text-mute">Chưa gắn ví — đặt <span className="font-mono text-xs">R1_LIVE_PRIVATE_KEY</span> trong .env để xem số dư & giao dịch.</span>}
+        ) : <span className="text-sm text-down ml-auto">{lv.reason}</span>) :
+          <span className="text-sm text-mute ml-auto">Chưa gắn ví — đặt <span className="font-mono text-xs">R1_LIVE_PRIVATE_KEY</span> trong .env để xem số dư & giao dịch.</span>}
       </section>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
-        <LiveStat label="PnL đã chốt" value={usd(pnl)} tone={pnl < 0 ? 'text-down' : 'text-up'} sub={`${book?.n_closed ?? 0} lệnh đã đóng`} />
-        <LiveStat label="Đang mở" value={book?.open ?? 0} />
-        <LiveStat label="Lỗ hôm nay" value={usd(book?.day_loss ?? 0)} tone={(book?.day_loss ?? 0) > 0 ? 'text-down' : 'text-ink'} sub={book?.day || '—'} />
-        <LiveStat label="Thua liên tiếp" value={book?.consec_losses ?? 0} tone={(book?.consec_losses ?? 0) > 0 ? 'text-down' : 'text-ink'} />
+      <div className="grid grid-cols-1 xl:grid-cols-dash gap-5 shrink-0 xl:h-dash min-w-0">
+        <div className="grid grid-cols-2 xl:grid-rows-2 gap-4 min-h-0 min-w-0">
+          <LiveStat label="PnL đã chốt" value={usd(pnl)} tone={pnl < 0 ? 'text-down' : 'text-up'} sub={`${book?.n_closed ?? 0} lệnh đã đóng`} />
+          <LiveStat label="Đang mở" value={book?.open ?? 0} sub="vị thế live" />
+          <LiveStat label="Lỗ hôm nay" value={usd(book?.day_loss ?? 0)} tone={(book?.day_loss ?? 0) > 0 ? 'text-down' : 'text-ink'} sub={book?.day || '—'} />
+          <LiveStat label="Thua liên tiếp" value={book?.consec_losses ?? 0} tone={(book?.consec_losses ?? 0) > 0 ? 'text-down' : 'text-ink'} sub="tự khoá khi chạm ngưỡng" />
+        </div>
+        <LiveEquityCard />
       </div>
       <section className="card overflow-hidden flex flex-col min-h-[300px] md:flex-1 min-w-0">
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
         <div className="md:flex-1 md:min-h-0 flex flex-col">
           {tab === 'open' && <LiveOpen rows={book?.open_positions || []} />}
           {tab === 'closed' && <LiveClosed />}
+          {tab === 'pending' && <Pending />}
+          {tab === 'mempool' && <Mempool />}
         </div>
       </section>
     </div>

@@ -53,6 +53,7 @@ class LiveExec:
         self._jload, self._jsave, self._jappend, self._f7 = jload, jsave, jappend, f7
         self.state_path = os.path.join(root, "live_state.json")
         self.trades_path = os.path.join(root, "live_trades.jsonl")
+        self.equity_path = os.path.join(root, "live_equity.jsonl")
         self.killfile = os.path.join(root, ".live_off")
         self.lk = threading.RLock()
         self.st = jload(self.state_path, None) or self._new()
@@ -376,6 +377,17 @@ class LiveExec:
             except Exception:
                 pass
             self.log.warning(f"[LIVE] AUTO-LOCK: {self.st['lock_reason']} — xoá {self.killfile} để bật lại")
+
+    # ---------- equity curve (realized PnL over time, for the UI chart) ----------
+    def snapshot_equity(self):
+        with self.lk:
+            rec = dict(t=time.time(), t7=self._f7(time.time()),
+                       eq={"Live": round(float(self.st.get("realized_pnl", 0.0)), 4)},
+                       open=len(self.st.get("open", [])))
+        try:
+            self._jappend(self.equity_path, rec)
+        except Exception as e:
+            self.log.warning(f"[LIVE] live_equity.jsonl append failed {e!r}")
 
     # ---------- status (for the backend/UI) ----------
     def status(self):
