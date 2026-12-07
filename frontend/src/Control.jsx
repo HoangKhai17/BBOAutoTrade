@@ -75,6 +75,15 @@ export default function Control() {
   }
   const DONE = { start: 'Đã gửi lệnh khởi động bot.', stop: 'Đã dừng bot.', restart: 'Đã khởi động lại bot.', emergency: 'Đã dừng khẩn cấp. Bot bị khoá cho tới khi bạn gỡ khoá.', force: 'Đã gỡ khoá và khởi động bot.' }
 
+  const setLive = async on => {
+    setBusy('live'); setConfirm(null)
+    try {
+      const r = await api('/api/config', { method: 'PUT', body: { changes: { live_enabled: on }, restart: true } })
+      setToast({ msg: on ? ('Đã bật Live.' + (r.restarted === false ? ' Khởi động lại bot để áp dụng.' : '')) : 'Đã tắt Live (chỉ còn Paper).', ok: r.restarted !== false })
+    } catch (e) { setToast({ msg: e.message, ok: false }) }
+    finally { setBusy(null);['status', 'audit', 'config', 'live'].forEach(k => qc.invalidateQueries({ queryKey: [k] })) }
+  }
+
   const st = s?.state || 'stopped', up = st === 'running' || st === 'starting' || st === 'stale'
   const sub = !s ? 'Đang kiểm tra…' : st === 'stopped' ? (s.emergency ? `Bị khoá sau khi dừng khẩn cấp lúc ${fmtTime(s.emergency.t)} (UTC+7)` : s.stopped_by_user ? 'Đã dừng bởi người dùng' : 'Chưa chạy') :
     [s.uptime_s != null && `Chạy được ${fmtDur(s.uptime_s)}`, s.heartbeat_age_s != null && `heartbeat ${s.heartbeat_age_s} giây trước`, s.bot_pid && `PID ${s.bot_pid}`].filter(Boolean).join(' · ')
@@ -108,10 +117,19 @@ export default function Control() {
       <div className="flex flex-col gap-6">
         <section className="card p-6 flex flex-col gap-4">
           <div><h3 className="text-base font-semibold">Chế độ giao dịch</h3><p className="text-sm text-mute mt-1">Paper: giao dịch giả. Live: tiền thật (đang phát triển — GĐ2: executor dry-run).</p></div>
-          <div className="flex p-1 bg-bg rounded-xl border border-line text-sm font-medium self-start">
-            <span className="px-5 py-2 rounded-lg bg-white shadow-[0_1px_2px_rgba(20,26,46,.12),0_4px_8px_rgba(20,26,46,.08)] text-accent">Paper</span>
-            <span className={cx('px-5 py-2 rounded-lg flex items-center gap-2', lv?.enabled ? 'text-down' : 'text-mute')}>Live <span className="text-[11px] font-normal">{lv?.enabled ? 'đang bật' : 'đang tắt'}</span></span>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-sm">
+              <span className="px-3 py-1.5 rounded-lg bg-white border border-line text-accent font-medium shadow-[0_1px_2px_rgba(20,26,46,.1)]">Paper</span>
+              <span className="text-xs text-mute">luôn chạy song song</span>
+            </div>
+            <button disabled={!!busy} onClick={() => setConfirm(lv?.enabled ? 'live-off' : 'live-on')}
+              className={cx('px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border transition disabled:opacity-50',
+                lv?.enabled ? 'bg-downbg text-down border-down/30' : 'bg-white text-mute border-line hover:text-ink')}>
+              {busy === 'live' ? <Spinner /> : <span className={cx('w-2 h-2 rounded-full', lv?.enabled ? 'bg-down' : 'bg-mute/40')} />}
+              Live {lv?.enabled ? (lv?.dry_run ? '· DRY-RUN' : '· TX THẬT') : '· đang tắt'}
+            </button>
           </div>
+          <a href="#/config/live" className="text-xs text-accent hover:underline self-start -mt-1">Cấu hình Live →</a>
           <div className="rounded-xl border border-line bg-bg/60 p-3 text-sm">
             <div className="flex items-center justify-between"><span className="font-medium">Ví Live</span><span className="text-[11px] text-mute">{lv?.phase || '—'}</span></div>
             {!lv?.configured ? <div className="mt-1 text-xs text-mute">{lv?.reason || 'Chưa cấu hình ví live (R1_LIVE_PRIVATE_KEY trong .env).'}</div> :
@@ -179,6 +197,13 @@ export default function Control() {
         Giữ nguyên toàn bộ lệnh (đã đóng &amp; đang mở), chỉ nạp thêm phần chênh vốn vào mỗi sổ cho khớp vốn đã cấu hình{bank != null ? ` ($${bank})` : ''}. Bot sẽ dừng rồi chạy lại trong vài giây.</Modal>
       <Modal open={confirm === 'reset'} title="Tạo lại sổ?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => run('reset', '/api/bot/reset-books')}>Tạo lại sổ</button></>}>
         Sổ hiện tại (lệnh đã đóng, đường equity) sẽ được <b className="text-ink">sao lưu</b> rồi tạo sổ mới từ vốn đã cấu hình{bank != null ? ` ($${bank})` : ''}. Lịch sử cũ lưu ở các file <span className="font-mono text-xs">.bak</span> trong thư mục bot.</Modal>
+      <Modal open={confirm === 'live-on'} title="Bật chế độ Live?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className={cx('btn', lv?.dry_run ? 'btn-primary' : 'bg-down text-white border-down')} onClick={() => setLive(true)}>Bật Live</button></>}>
+        {lv?.dry_run
+          ? <>Live chạy <b>song song</b> với Paper (Paper vẫn tiếp tục). Hiện đang <b className="text-ink">DRY-RUN</b>: bot chỉ tính &amp; ghi log lệnh, <b>chưa gửi giao dịch thật</b> — an toàn để thử.</>
+          : <span className="text-down"><b>Cảnh báo:</b> live_dry_run đang TẮT — bot sẽ <b>gửi giao dịch bằng tiền thật</b>. Chỉ bật khi bạn thực sự chắc chắn.</span>}
+        <p className="mt-3 text-sm text-mute">Cần có <span className="font-mono text-xs">R1_LIVE_PRIVATE_KEY</span> trong .env. Bot sẽ khởi động lại để áp dụng. Chỉnh chi tiết ở tab <b>Cấu hình</b> (các nhóm nhãn <span className="text-down">live</span>).</p></Modal>
+      <Modal open={confirm === 'live-off'} title="Tắt chế độ Live?" onClose={() => setConfirm(null)} footer={<><button className="btn btn-ghost" onClick={() => setConfirm(null)}>Huỷ</button><button className="btn btn-primary" onClick={() => setLive(false)}>Tắt Live</button></>}>
+        Bot ngừng mọi hành vi live (kể cả tính/ghi log). Paper vẫn chạy bình thường. Bot sẽ khởi động lại để áp dụng.</Modal>
       <Modal wide open={!!report} title="Báo cáo 24 giờ" onClose={() => setReport(null)} footer={<button className="btn btn-primary" onClick={() => setReport(null)}>Đóng</button>}>
         <pre className={cx('bg-bg border border-line rounded-xl p-4 text-xs leading-5 font-mono max-h-[60vh] overflow-auto whitespace-pre-wrap', report?.ok ? 'text-ink' : 'text-down')}>{report?.output || '(không có nội dung)'}</pre></Modal>
       <Toast toast={toast} />

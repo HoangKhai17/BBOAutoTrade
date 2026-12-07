@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Tip, cx, Loading, ErrorBox, Toast, Spinner } from './ui.jsx'
 import { api, useApi } from './api.js'
@@ -37,6 +37,14 @@ export default function Config() {
   const base = useMemo(() => Object.fromEntries(items.map(it => [it.key, toDraft(it, it.value)])), [q.data])
   useEffect(() => { setDrafts(base) }, [base])
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 4000); return () => clearTimeout(t) } }, [toast])
+  const deepDone = useRef(false)
+  useEffect(() => {   // deep-link #/config/<scope|groupId> (e.g. #/config/live) selects the matching group once
+    const gs = q.data?.groups
+    if (deepDone.current || !gs) return
+    deepDone.current = true
+    const sub = location.hash.split('/')[2] || ''
+    if (sub) { const i = gs.findIndex(x => x.scope === sub || x.id === sub); if (i >= 0) setGi(i) }
+  }, [q.data])
 
   if (q.isLoading) return <div className="card h-full"><Loading label="Đang tải cấu hình…" /></div>
   if (q.error) return <div className="card h-full"><ErrorBox error={q.error} onRetry={q.refetch} /></div>
