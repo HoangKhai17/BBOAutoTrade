@@ -103,6 +103,11 @@ def live_wallet(user: str = U):
     return live.wallet_status()
 
 
+@app.get("/api/live/trades")
+def live_trades(limit: int = 200, user: str = U):
+    return {"closed": live.trades(limit)}
+
+
 @app.get("/api/audit")
 def audit(user: str = U):
     return {"items": control.audit_tail(30)}

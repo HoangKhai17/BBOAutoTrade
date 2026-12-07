@@ -60,6 +60,8 @@ class LiveExec:
         self._acct = None
         self._addr = None
         self._w3_err = None
+        if self.g("live_enabled") and not os.path.exists(self.state_path):
+            self._save()                        # initialise the live book so the UI has something to show
 
     # ---------- state ----------
     def _new(self):

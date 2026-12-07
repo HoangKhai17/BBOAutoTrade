@@ -205,7 +205,89 @@ function Mempool() {
   )
 }
 
-export default function Dashboard({ tab0 = 'open' }) {
+// ================= LIVE dashboard (separate view) =================
+function LiveOpen({ rows }) {
+  const columns = [
+    { key: 'sym', header: 'Token', render: r => <span className="font-semibold text-ink">{r.sym || short(r.token)}</span>, filterValue: r => r.sym || r.token },
+    { key: 'token', header: 'Địa chỉ token', render: r => <Addr a={r.token} /> },
+    { key: 'pair', header: 'Cặp (pair)', render: r => <Addr a={r.pair} /> },
+    { key: 'size_usd', header: 'Vốn', align: 'right', filter: false, render: r => <span className="text-ink">{usd(r.size_usd)}</span> },
+    { key: 'entry_mid', header: 'Giá vào', filter: false, render: r => <span className="text-sub">{px(r.entry_mid)}</span> },
+    { key: 'dry', header: 'Loại', filter: false, render: r => <span className={cx('text-[11px] px-1.5 py-0.5 rounded', r.dry ? 'bg-amber-50 text-amber-700' : 'bg-downbg text-down')}>{r.dry ? 'dry-run' : 'live'}</span> },
+    { key: 't', header: 'Vào lúc', filter: false, render: r => <span className="text-sub">{r.t_entry_7?.slice(5, 16) || '—'}</span> },
+  ]
+  if (!rows.length) return <Empty title="Chưa có vị thế Live đang mở" icon="◎">Khi rule R1 kích hoạt và đủ điều kiện, lệnh live sẽ mở ở đây.</Empty>
+  return <DataTable columns={columns} rows={rows} />
+}
+
+function LiveClosed() {
+  const q = useApi('live-trades', '/api/live/trades', { refetchInterval: 20000 })
+  if (q.isLoading) return <Loading />
+  if (q.error) return <ErrorBox error={q.error} onRetry={q.refetch} />
+  const rows = q.data.closed || []
+  if (!rows.length) return <Empty title="Chưa có lệnh Live đã đóng" icon="✓">Lệnh live đóng khi cặp tương ứng ở paper chạm SL / trailing / hết hạn giữ.</Empty>
+  const columns = [
+    { key: 't_exit_7', header: 'Thoát lúc', render: r => <span className="text-sub">{r.t_exit_7 || fmtTime(r.t_exit)}</span>, filterValue: r => r.t_exit_7 || '' },
+    { key: 'sym', header: 'Token', render: r => <span className="font-semibold text-ink">{r.sym || short(r.token)}</span>, filterValue: r => r.sym || r.token },
+    { key: 'token', header: 'Địa chỉ token', render: r => <Addr a={r.token} /> },
+    { key: 'reason', header: 'Lý do', render: r => REASON[r.reason] || r.reason, filterValue: r => REASON[r.reason] || r.reason },
+    { key: 'size_usd', header: 'Vốn', align: 'right', filter: false, render: r => <span className="text-sub">{usd(r.size_usd)}</span> },
+    { key: 'pnl', header: 'PnL', align: 'right', filter: false, render: r => <span className={cx('font-semibold', clr(r.pnl))}>{usd(r.pnl)}</span> },
+    { key: 'dry', header: 'Loại', filter: false, render: r => <span className={cx('text-[11px] px-1.5 py-0.5 rounded', r.dry ? 'bg-amber-50 text-amber-700' : 'bg-downbg text-down')}>{r.dry ? 'dry-run' : 'live'}</span> },
+    { key: 'tx', header: 'Tx', filter: false, render: r => r.sell_hash ? <a href={`https://bscscan.com/tx/${r.sell_hash}`} target="_blank" rel="noreferrer" className="text-accent text-xs hover:underline">BscScan ↗</a> : <span className="text-mute text-xs">—</span> },
+  ]
+  return <DataTable columns={columns} rows={rows} pageSize={12} />
+}
+
+const LiveStat = ({ label, value, sub, tone }) => (
+  <div className="card p-5"><div className="text-sm text-sub">{label}</div><div className={cx('mt-1.5 text-2xl font-semibold', tone || 'text-ink')}>{value}</div>{sub && <div className="text-xs text-mute mt-1">{sub}</div>}</div>
+)
+
+function LiveDashboard({ tab0 = 'open' }) {
+  const lvq = useApi('live', '/api/live', { refetchInterval: 15000 })
+  const [tab, setTab] = useState(tab0 === 'closed' ? 'closed' : 'open')
+  if (lvq.isLoading) return <div className="card h-full"><Loading label="Đang tải dữ liệu Live…" /></div>
+  if (lvq.error) return <div className="card h-full"><ErrorBox error={lvq.error} onRetry={lvq.refetch} /></div>
+  const lv = lvq.data || {}
+  const book = lv.book
+  const pnl = book?.realized_pnl ?? 0
+  const tabs = [{ id: 'open', label: 'Vị thế Live đang mở', count: book?.open }, { id: 'closed', label: 'Lệnh Live đã đóng', count: book?.n_closed }]
+  return (
+    <div className="md:h-full md:min-h-0 flex flex-col gap-5 min-w-0 overflow-x-hidden">
+      <section className={cx('card p-5 flex flex-wrap items-center gap-x-8 gap-y-3', !lv.dry_run && lv.enabled && 'border-down/40')}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={cx('text-[11px] px-2 py-1 rounded-lg font-medium border', lv.dry_run ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-downbg text-down border-down/30')}>{lv.dry_run ? 'DRY-RUN · chưa gửi tx thật' : 'GỬI TX THẬT'}</span>
+          {book?.locked && <span className="text-[11px] px-2 py-1 rounded-lg bg-downbg text-down border border-down/30">ĐÃ KHOÁ: {book.lock_reason}</span>}
+          {book?.kill && !book?.locked && <span className="text-[11px] px-2 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">KILL-SWITCH (.live_off)</span>}
+        </div>
+        {lv.configured ? (lv.ok ? (
+          <div className="text-sm text-sub flex items-center gap-x-6 gap-y-1 flex-wrap">
+            <span>Ví <Addr a={lv.address} /></span>
+            <span>BNB <b className="text-ink">{lv.bnb}</b></span>
+            <span>{lv.quote_symbol} <b className="text-ink">{lv.quote_balance}</b></span>
+          </div>
+        ) : <span className="text-sm text-down">{lv.reason}</span>) :
+          <span className="text-sm text-mute">Chưa gắn ví — đặt <span className="font-mono text-xs">R1_LIVE_PRIVATE_KEY</span> trong .env để xem số dư & giao dịch.</span>}
+      </section>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
+        <LiveStat label="PnL đã chốt" value={usd(pnl)} tone={pnl < 0 ? 'text-down' : 'text-up'} sub={`${book?.n_closed ?? 0} lệnh đã đóng`} />
+        <LiveStat label="Đang mở" value={book?.open ?? 0} />
+        <LiveStat label="Lỗ hôm nay" value={usd(book?.day_loss ?? 0)} tone={(book?.day_loss ?? 0) > 0 ? 'text-down' : 'text-ink'} sub={book?.day || '—'} />
+        <LiveStat label="Thua liên tiếp" value={book?.consec_losses ?? 0} tone={(book?.consec_losses ?? 0) > 0 ? 'text-down' : 'text-ink'} />
+      </div>
+      <section className="card overflow-hidden flex flex-col min-h-[300px] md:flex-1 min-w-0">
+        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        <div className="md:flex-1 md:min-h-0 flex flex-col">
+          {tab === 'open' && <LiveOpen rows={book?.open_positions || []} />}
+          {tab === 'closed' && <LiveClosed />}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+export default function Dashboard({ tab0 = 'open', view = 'paper' }) {
+  if (view === 'live') return <LiveDashboard tab0={tab0} />
   const [tab, setTab] = useState(tab0)
   const pos = useApi('positions', '/api/positions', { refetchInterval: 10000 })
   const pend = useApi('pending', '/api/pending', { refetchInterval: 15000 })

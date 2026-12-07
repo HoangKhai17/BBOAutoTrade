@@ -64,6 +64,25 @@ def _address():
     return Account.from_key(settings.LIVE_PRIVATE_KEY).address
 
 
+def trades(limit=200):
+    """Closed LIVE trades from live_trades.jsonl (newest first). Safe: no key."""
+    p = settings.BOT_DATA_DIR / "live_trades.jsonl"
+    out = []
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    out.append(json.loads(line))
+                except Exception:
+                    pass
+    except Exception:
+        return []
+    return list(reversed(out))[:limit]
+
+
 def wallet_status():
     """Return a safe status dict for the UI. Never includes the key."""
     cfg = _cfg()
